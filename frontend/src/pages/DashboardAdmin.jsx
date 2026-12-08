@@ -1,48 +1,53 @@
 import { useState, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, Link } from 'react-router-dom'
 import Navbar from '../components/Navbar'
-import { adminAPI, userAPI } from '../services/api'
-
-const STATS = [
-  { icon: '👥', label: 'Utilisateurs', value: '—', color: '#dbeafe', key: 'users' },
-  { icon: '🎓', label: 'Étudiants', value: '—', color: '#d1fae5', key: 'etudiants' },
-  { icon: '👨‍🏫', label: 'Professeurs', value: '—', color: '#ede9fe', key: 'professeurs' },
-  { icon: '🏢', label: 'Personnel', value: '—', color: '#fef3c7', key: 'personnel' },
-]
+import { adminAPI, userAPI, roomAPI } from '../services/api'
 
 const ACTIONS = [
-  { icon: '👤', title: 'Gérer les utilisateurs', desc: 'Créer, modifier ou désactiver des comptes', color: '#dbeafe' },
-  { icon: '🔑', title: 'Gestion des rôles', desc: 'Attribuer et modifier les permissions', color: '#ede9fe' },
-  { icon: '📋', title: 'Journal d\'audit', desc: 'Consulter les connexions et actions', color: '#fef3c7' },
-  { icon: '📧', title: 'Notifications', desc: 'Envoyer des messages aux utilisateurs', color: '#d1fae5' },
-  { icon: '📊', title: 'Rapports', desc: 'Statistiques et exports de données', color: '#fce7f3' },
-  { icon: '⚙️', title: 'Paramètres', desc: 'Configuration générale du système', color: '#fee2e2' },
+  { icon: '🚪', title: 'Catalogue des salles',   desc: 'Consulter et gérer toutes les salles',          path: '/rooms',      color: '#dbeafe', primary: true  },
+  { icon: '➕', title: 'Ajouter une salle',       desc: 'Créer une nouvelle salle dans le catalogue',     path: '/rooms/new',  color: '#d1fae5', primary: false },
+  { icon: '🏢', title: 'Gérer les bâtiments',     desc: 'Créer et modifier les bâtiments du campus',      path: '/buildings',  color: '#ede9fe', primary: false },
+  { icon: '🖥️', title: 'Gérer les équipements',  desc: 'Accéder aux équipements via la fiche d\'une salle', path: '/rooms',   color: '#f0f9ff', primary: false },
+  { icon: '👤', title: 'Mon profil',              desc: 'Consulter et modifier mes informations',          path: '/profile',   color: '#fef3c7', primary: false },
+  { icon: '📊', title: 'Statistiques',            desc: 'Taux d\'occupation et état du parc de salles',    path: '/rooms',     color: '#fce7f3', primary: false },
 ]
 
 export default function DashboardAdmin() {
   const navigate  = useNavigate()
   const [profile, setProfile]   = useState(null)
+  const [stats,   setStats]     = useState({ total: 0, disponible: 0, maintenance: 0, desactivee: 0 })
   const [apiMsg,  setApiMsg]    = useState('')
   const [loading, setLoading]   = useState(true)
 
-  useEffect(() => {
-    init()
-  }, [])
+  useEffect(() => { init() }, [])
 
   const init = async () => {
     try {
       const res = await userAPI.getProfile()
-      setProfile(res.data)
-      // Vérification côté client : si pas ADMIN → redirect
+      // ADMIN uniquement — les autres rôles sont redirigés
       if (res.data.role !== 'ADMIN') {
         navigate('/dashboard', { replace: true })
         return
       }
+      setProfile(res.data)
+      await loadStats()
     } catch {
       navigate('/login', { replace: true })
     } finally {
       setLoading(false)
     }
+  }
+
+  const loadStats = async () => {
+    try {
+      const r = await roomAPI.getStats()
+      setStats({
+        total:       r.data.total,
+        disponible:  r.data.disponible,
+        maintenance: r.data.enMaintenance,
+        desactivee:  r.data.desactivee,
+      })
+    } catch { /* stats non critiques */ }
   }
 
   const testAdminAccess = async () => {
@@ -51,6 +56,20 @@ export default function DashboardAdmin() {
       setApiMsg(`✅ ${res.data}`)
     } catch (err) {
       setApiMsg(`❌ ${err.response?.data?.message || 'Accès refusé par le serveur'}`)
+    }
+  }
+
+  const handleExport = async () => {
+    try {
+      const r = await roomAPI.exportCsv()
+      const url = window.URL.createObjectURL(new Blob([r.data]))
+      const a = document.createElement('a')
+      a.href = url
+      a.download = 'smartcampus_rooms.csv'
+      a.click()
+      window.URL.revokeObjectURL(url)
+    } catch {
+      alert('Erreur lors de l\'export CSV.')
     }
   }
 
@@ -66,11 +85,18 @@ export default function DashboardAdmin() {
     )
   }
 
+  const STAT_CARDS = [
+    { icon: '🚪', label: 'Total salles',    value: stats.total,       color: '#dbeafe', text: '#1e40af' },
+    { icon: '✅', label: 'Disponibles',      value: stats.disponible,  color: '#d1fae5', text: '#065f46' },
+    { icon: '🔧', label: 'En maintenance',   value: stats.maintenance, color: '#fef3c7', text: '#92400e' },
+    { icon: '🔒', label: 'Désactivées',      value: stats.desactivee,  color: '#f3f4f6', text: '#374151' },
+  ]
+
   return (
     <div style={{ minHeight: '100vh', background: '#f0f4f8' }}>
       <Navbar />
 
-      <main className="dashboard">
+      <main className="dashboard" style={{ maxWidth: 960 }}>
 
         {/* Bannière admin */}
         <div style={{
@@ -86,10 +112,10 @@ export default function DashboardAdmin() {
           gap: 16,
         }}>
           <div>
-            <div style={{ fontSize: 13, opacity: 0.8, marginBottom: 4, textTransform: 'uppercase', letterSpacing: 1 }}>
+            <div style={{ fontSize: 12, opacity: 0.8, marginBottom: 4, textTransform: 'uppercase', letterSpacing: 1 }}>
               Espace Administrateur
             </div>
-            <h1 style={{ fontSize: 26, fontWeight: 800, margin: 0 }}>
+            <h1 style={{ fontSize: 24, fontWeight: 800, margin: 0 }}>
               Tableau de bord Admin 🛡️
             </h1>
             <p style={{ opacity: 0.85, marginTop: 6, fontSize: 15 }}>
@@ -101,75 +127,89 @@ export default function DashboardAdmin() {
           </span>
         </div>
 
-        {/* Statistiques */}
+        {/* Statistiques temps réel */}
         <div style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
           gap: 16,
           marginBottom: 24,
         }}>
-          {STATS.map((s, i) => (
-            <div key={i} className="profile-card" style={{
+          {STAT_CARDS.map((s, i) => (
+            <div key={i} style={{
+              background: s.color,
+              borderRadius: 'var(--radius)',
+              padding: '20px 24px',
               display: 'flex',
               flexDirection: 'column',
-              alignItems: 'center',
-              padding: '24px 16px',
-              background: s.color,
-              border: 'none',
-              marginBottom: 0,
+              gap: 6,
+              boxShadow: 'var(--shadow)',
             }}>
-              <span style={{ fontSize: 32 }}>{s.icon}</span>
-              <span style={{ fontSize: 28, fontWeight: 800, color: 'var(--gray-800)', margin: '8px 0 2px' }}>
-                {s.value}
-              </span>
-              <span style={{ fontSize: 13, color: 'var(--gray-600)', fontWeight: 500 }}>{s.label}</span>
+              <span style={{ fontSize: 28 }}>{s.icon}</span>
+              <span style={{ fontSize: 28, fontWeight: 800, color: s.text }}>{s.value}</span>
+              <span style={{ fontSize: 13, color: s.text, fontWeight: 500 }}>{s.label}</span>
             </div>
           ))}
         </div>
 
         {/* Actions rapides */}
         <div className="profile-card" style={{ marginBottom: 24 }}>
-          <h2>Actions administrateur</h2>
+          <h2>⚡ Actions rapides</h2>
           <div style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-            gap: 16,
+            gap: 14,
           }}>
             {ACTIONS.map((a, i) => (
-              <div
-                key={i}
-                style={{
-                  background: a.color,
-                  borderRadius: 12,
-                  padding: '20px 16px',
-                  cursor: 'pointer',
-                  border: '1px solid rgba(0,0,0,0.05)',
-                  transition: 'transform 0.15s, box-shadow 0.15s',
-                }}
-                onMouseOver={e => {
-                  e.currentTarget.style.transform = 'translateY(-3px)'
-                  e.currentTarget.style.boxShadow = 'var(--shadow-lg)'
-                }}
-                onMouseOut={e => {
-                  e.currentTarget.style.transform = 'translateY(0)'
-                  e.currentTarget.style.boxShadow = 'none'
-                }}
-              >
-                <div style={{ fontSize: 30, marginBottom: 10 }}>{a.icon}</div>
-                <div style={{ fontWeight: 600, fontSize: 14, color: 'var(--gray-800)', marginBottom: 4 }}>
-                  {a.title}
+              <Link key={i} to={a.path} style={{ textDecoration: 'none' }}>
+                <div
+                  style={{
+                    background: a.primary
+                      ? 'linear-gradient(135deg, #1e3a8a, #7c3aed)'
+                      : a.color,
+                    border: a.primary ? 'none' : '1px solid rgba(0,0,0,0.05)',
+                    borderRadius: 12,
+                    padding: '20px 16px',
+                    cursor: 'pointer',
+                    transition: 'transform 0.15s, box-shadow 0.15s',
+                    height: '100%',
+                  }}
+                  onMouseOver={e => { e.currentTarget.style.transform = 'translateY(-3px)'; e.currentTarget.style.boxShadow = 'var(--shadow-lg)' }}
+                  onMouseOut={e =>  { e.currentTarget.style.transform = 'translateY(0)';    e.currentTarget.style.boxShadow = 'none' }}
+                >
+                  <div style={{ fontSize: 28, marginBottom: 8 }}>{a.icon}</div>
+                  <div style={{ fontWeight: 600, fontSize: 14, color: a.primary ? 'white' : 'var(--gray-800)', marginBottom: 4 }}>{a.title}</div>
+                  <div style={{ fontSize: 12, color: a.primary ? 'rgba(255,255,255,0.8)' : 'var(--gray-600)' }}>{a.desc}</div>
                 </div>
-                <div style={{ fontSize: 12, color: 'var(--gray-600)' }}>{a.desc}</div>
-              </div>
+              </Link>
             ))}
+
+            {/* Export CSV — bouton séparé car pas de route */}
+            <button
+              onClick={handleExport}
+              style={{
+                background: '#ecfdf5',
+                border: '1px solid #bbf7d0',
+                borderRadius: 12,
+                padding: '20px 16px',
+                cursor: 'pointer',
+                textAlign: 'left',
+                transition: 'transform 0.15s, box-shadow 0.15s',
+              }}
+              onMouseOver={e => { e.currentTarget.style.transform = 'translateY(-3px)'; e.currentTarget.style.boxShadow = 'var(--shadow-lg)' }}
+              onMouseOut={e =>  { e.currentTarget.style.transform = 'translateY(0)';    e.currentTarget.style.boxShadow = 'none' }}
+            >
+              <div style={{ fontSize: 28, marginBottom: 8 }}>📥</div>
+              <div style={{ fontWeight: 600, fontSize: 14, color: 'var(--gray-800)', marginBottom: 4 }}>Exporter CSV</div>
+              <div style={{ fontSize: 12, color: 'var(--gray-600)' }}>Télécharger le catalogue des salles</div>
+            </button>
           </div>
         </div>
 
         {/* Test d'accès API */}
-        <div className="profile-card">
-          <h2>Vérification d'accès API</h2>
+        <div className="profile-card" style={{ marginBottom: 24 }}>
+          <h2>🔐 Vérification d'accès API</h2>
           <p style={{ color: 'var(--gray-600)', fontSize: 14, marginBottom: 16 }}>
-            Teste que le backend accepte bien votre token avec le rôle ADMIN (endpoint <code>/api/admin/test</code>).
+            Teste que le backend accepte bien votre token ADMIN (endpoint <code>/api/admin/test</code>).
           </p>
           <button
             className="btn btn-primary"
@@ -186,6 +226,31 @@ export default function DashboardAdmin() {
               {apiMsg}
             </div>
           )}
+        </div>
+
+        {/* Mon compte */}
+        <div className="profile-card">
+          <h2>👤 Mon compte</h2>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
+            <div style={{
+              width: 56, height: 56, borderRadius: '50%',
+              background: 'linear-gradient(135deg, #1e3a8a, #7c3aed)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              color: 'white', fontWeight: 700, fontSize: 20,
+            }}>
+              {profile?.firstName?.[0]}{profile?.lastName?.[0]}
+            </div>
+            <div>
+              <p style={{ fontWeight: 600, fontSize: 16 }}>{profile?.firstName} {profile?.lastName}</p>
+              <p style={{ fontSize: 13, color: 'var(--gray-400)' }}>{profile?.email}</p>
+              <span className="badge badge-admin" style={{ marginTop: 4 }}>ADMIN</span>
+            </div>
+            <Link to="/profile" style={{ marginLeft: 'auto' }}>
+              <button className="btn btn-outline" style={{ width: 'auto', padding: '9px 18px', fontSize: 14 }}>
+                Modifier le profil
+              </button>
+            </Link>
+          </div>
         </div>
 
       </main>

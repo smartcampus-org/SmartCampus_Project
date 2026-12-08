@@ -7,8 +7,8 @@ pipeline {
 
     environment {
         // Credentials Jenkins (configurer dans Jenkins > Manage Credentials)
-        JWT_SECRET  = credentials('smartcampus-jwt-secret')
-        DB_PASSWORD = credentials('smartcampus-db-password')
+        JWT_SECRET   = credentials('smartcampus-jwt-secret')
+        DB_PASSWORD  = credentials('smartcampus-db-password')
         DOCKER_IMAGE = "smartcampus/app"
         DOCKER_TAG   = "${env.BUILD_NUMBER}"
     }
@@ -30,19 +30,23 @@ pipeline {
         // ── 2. Compilation ──────────────────────────────
         stage('Build') {
             steps {
-                sh 'mvn clean compile -q'
+                dir('backend') {
+                    sh 'mvn clean compile -q'
+                }
             }
         }
 
         // ── 3. Tests unitaires (SC-96) ──────────────────
         stage('Unit Tests') {
             steps {
-                sh 'mvn test "-Dspring.profiles.active=test"'
+                dir('backend') {
+                    sh 'mvn test "-Dspring.profiles.active=test"'
+                }
             }
             post {
                 always {
                     junit allowEmptyResults: true,
-                          testResults: 'target/surefire-reports/*.xml'
+                          testResults: 'backend/target/surefire-reports/*.xml'
                 }
             }
         }
@@ -50,12 +54,14 @@ pipeline {
         // ── 4. Tests d'intégration (SC-97) ──────────────
         stage('Integration Tests') {
             steps {
-                sh 'mvn verify "-Dspring.profiles.active=test"'
+                dir('backend') {
+                    sh 'mvn verify "-Dspring.profiles.active=test"'
+                }
             }
             post {
                 always {
                     junit allowEmptyResults: true,
-                          testResults: 'target/failsafe-reports/*.xml'
+                          testResults: 'backend/target/failsafe-reports/*.xml'
                 }
             }
         }
@@ -63,8 +69,10 @@ pipeline {
         // ── 5. Packaging ─────────────────────────────────
         stage('Package') {
             steps {
-                sh 'mvn package -DskipTests -q'
-                archiveArtifacts artifacts: 'target/*.jar', fingerprint: true
+                dir('backend') {
+                    sh 'mvn package -DskipTests -q'
+                    archiveArtifacts artifacts: 'target/*.jar', fingerprint: true
+                }
             }
         }
 
@@ -77,7 +85,7 @@ pipeline {
                 }
             }
             steps {
-                sh "docker build -t ${DOCKER_IMAGE}:${DOCKER_TAG} ."
+                sh "docker build -t ${DOCKER_IMAGE}:${DOCKER_TAG} ./backend"
                 sh "docker tag ${DOCKER_IMAGE}:${DOCKER_TAG} ${DOCKER_IMAGE}:latest"
             }
         }

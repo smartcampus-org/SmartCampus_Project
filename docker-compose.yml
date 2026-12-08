@@ -13,7 +13,7 @@ services:
 
   # ── Application Spring Boot ──────────────────────────────
   app:
-    build: .
+    build: ./backend
     container_name: smartcampus-app
     ports:
       - "8083:8083"
