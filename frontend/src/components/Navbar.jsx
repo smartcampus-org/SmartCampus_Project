@@ -77,6 +77,9 @@ export default function Navbar() {
         <Link to="/mes-reservations" style={linkStyle(isActive('/mes-reservations'))}>
           📅 Mes réservations
         </Link>
+        <Link to="/historique-reservations" style={linkStyle(isActive('/historique-reservations'))}>
+          🗂️ Historique
+        </Link>
         <Link to="/profile" style={linkStyle(isActive('/profile'))}>
           Mon profil
         </Link>

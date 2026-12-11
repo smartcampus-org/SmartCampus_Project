@@ -117,4 +117,55 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
         """)
     java.util.List<Booking> findFinishedBookings(
             @Param("now") java.time.LocalDateTime now);
+
+    // =========================================================================
+    // SC-128 — Historique des réservations passées avec filtres date + salle
+    // =========================================================================
+
+    /**
+     * SC-128 — Retourne les réservations passées (endTime &lt; now) de l'utilisateur,
+     * avec filtres optionnels sur la date de début et le nom/numéro de la salle.
+     * <p>
+     * Triées par startTime DESC (les plus récentes en premier).
+     * Les réservations ANNULEE sont incluses (elles font partie de l'historique).
+     *
+     * @param email     email de l'utilisateur connecté
+     * @param now       instant courant (endTime doit être avant)
+     * @param fromDate  filtre optionnel : réservations dont startTime >= fromDate
+     * @param toDate    filtre optionnel : réservations dont startTime <= toDate
+     * @param roomName  filtre optionnel : recherche partielle sur nom ou numéro de salle
+     */
+    @Query(
+        value = """
+            SELECT b FROM Booking b
+            JOIN FETCH b.room r
+            JOIN FETCH r.building
+            WHERE b.user.email = :email
+              AND b.endTime < :now
+              AND (:fromDate IS NULL OR b.startTime >= :fromDate)
+              AND (:toDate   IS NULL OR b.startTime <= :toDate)
+              AND (:roomName IS NULL
+                   OR LOWER(r.name)       LIKE LOWER(CONCAT('%', :roomName, '%'))
+                   OR LOWER(r.roomNumber) LIKE LOWER(CONCAT('%', :roomName, '%')))
+            ORDER BY b.startTime DESC
+            """,
+        countQuery = """
+            SELECT COUNT(b) FROM Booking b
+            JOIN b.room r
+            WHERE b.user.email = :email
+              AND b.endTime < :now
+              AND (:fromDate IS NULL OR b.startTime >= :fromDate)
+              AND (:toDate   IS NULL OR b.startTime <= :toDate)
+              AND (:roomName IS NULL
+                   OR LOWER(r.name)       LIKE LOWER(CONCAT('%', :roomName, '%'))
+                   OR LOWER(r.roomNumber) LIKE LOWER(CONCAT('%', :roomName, '%')))
+            """
+    )
+    Page<Booking> findHistoryByUser(
+            @Param("email")    String email,
+            @Param("now")      java.time.LocalDateTime now,
+            @Param("fromDate") java.time.LocalDateTime fromDate,
+            @Param("toDate")   java.time.LocalDateTime toDate,
+            @Param("roomName") String roomName,
+            Pageable pageable);
 }

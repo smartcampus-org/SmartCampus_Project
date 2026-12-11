@@ -86,13 +86,19 @@ export const equipmentAPI = {
   remove:     (roomId, id)         => api.delete(`/rooms/${roomId}/equipments/${id}`),
 }
 
-// ── Sprint 3 — Réservations (SC-123 / SC-124 / SC-127) ──────────────────
+// ── Sprint 3 — Réservations (SC-123 / SC-124 / SC-127 / SC-128) ─────────
 export const bookingAPI = {
   /**
    * SC-124 — Mes réservations (passées et futures).
    * @param {Object} params - { status?, page?, size?, sort? }
    */
   getMyBookings: (params) => api.get('/bookings/my', { params }),
+
+  /**
+   * SC-128 — Historique des réservations terminées.
+   * @param {Object} params - { fromDate?, toDate?, roomName?, page?, size? }
+   */
+  getMyHistory: (params) => api.get('/bookings/history', { params }),
 
   /**
    * SC-123 — Créer une réservation.
@@ -103,10 +109,6 @@ export const bookingAPI = {
   /**
    * SC-127 — Vérifier la disponibilité d'un créneau sans créer de réservation.
    * Ignore les réservations ANNULEE, vérifie EN_ATTENTE et CONFIRMEE.
-   * @param {number} roomId
-   * @param {string} startTime - ISO 8601 (ex: "2026-12-20T09:00:00")
-   * @param {string} endTime   - ISO 8601
-   * @returns {{ available: boolean, message: string, roomId, startTime, endTime }}
    */
   checkAvailability: (roomId, startTime, endTime) =>
     api.get('/bookings/check-availability', { params: { roomId, startTime, endTime } }),

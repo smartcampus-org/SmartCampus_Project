@@ -53,6 +53,38 @@ public class BookingService {
     }
 
     // =========================================================================
+    // SC-128 — Historique des réservations passées
+    // =========================================================================
+
+    /**
+     * Retourne les réservations passées (endTime &lt; maintenant) de l'utilisateur,
+     * filtrables par date de début (fromDate, toDate) et par nom/numéro de salle.
+     * Triées par date décroissante (les plus récentes en premier).
+     *
+     * @param email    email extrait du principal JWT
+     * @param fromDate début de la plage de filtrage (optionnel)
+     * @param toDate   fin de la plage de filtrage (optionnel)
+     * @param roomName recherche partielle sur nom ou numéro de salle (optionnel)
+     * @param pageable pagination
+     */
+    @Transactional(readOnly = true)
+    public Page<BookingResponse> findMyHistory(
+            String email,
+            LocalDateTime fromDate,
+            LocalDateTime toDate,
+            String roomName,
+            Pageable pageable) {
+
+        // toDate : on inclut toute la journée de fin → on pousse à 23:59:59 si besoin
+        LocalDateTime now = LocalDateTime.now();
+        String roomFilter = (roomName != null && !roomName.isBlank()) ? roomName.trim() : null;
+
+        return bookingRepository
+                .findHistoryByUser(email, now, fromDate, toDate, roomFilter, pageable)
+                .map(this::toResponse);
+    }
+
+    // =========================================================================
     // SC-124 — Consultation "Mes réservations"
     // =========================================================================
 

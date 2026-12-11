@@ -23,7 +23,8 @@ import Buildings   from './pages/Buildings'
 import Equipements from './pages/Equipements'
 
 // ── Sprint 3 — Réservations ───────────────────────────────
-import MesReservations from './pages/MesReservations'
+import MesReservations       from './pages/MesReservations'
+import HistoriqueReservations from './pages/HistoriqueReservations'
 
 // ─────────────────────────────────────────────────────────
 // Guards
@@ -129,9 +130,12 @@ export default function App() {
           element={<RoleRoute role="PERSONNEL"><Equipements /></RoleRoute>}
         />
 
-        {/* ── Sprint 3 — Réservations (SC-124) ──────────── */}
+        {/* ── Sprint 3 — Réservations (SC-124 / SC-128) ─────── */}
         <Route path="/mes-reservations"
           element={<PrivateRoute><MesReservations /></PrivateRoute>}
+        />
+        <Route path="/historique-reservations"
+          element={<PrivateRoute><HistoriqueReservations /></PrivateRoute>}
         />
 
         {/* ── Fallback ──────────────────────────────────── */}

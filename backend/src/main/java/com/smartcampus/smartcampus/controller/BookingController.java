@@ -31,24 +31,74 @@ import org.springframework.web.bind.annotation.*;
 import java.time.LocalDateTime;
 
 /**
- * SC-123 / SC-124 / SC-127 — Réservations de salles.
+ * SC-123 / SC-124 / SC-127 / SC-128 — Réservations de salles.
  *
  * <ul>
- *   <li>SC-124 : GET  /api/bookings/my                  — Mes réservations</li>
- *   <li>SC-123 : POST /api/bookings                     — Créer une réservation</li>
- *   <li>SC-127 : GET  /api/bookings/check-availability  — Vérifier un créneau</li>
+ *   <li>SC-128 : GET  /api/bookings/history            — Historique passé (filtres date + salle)</li>
+ *   <li>SC-127 : GET  /api/bookings/check-availability — Vérifier un créneau</li>
+ *   <li>SC-123 : POST /api/bookings                    — Créer une réservation</li>
+ *   <li>SC-124 : GET  /api/bookings/my                 — Mes réservations</li>
  * </ul>
  */
 @RestController
 @RequestMapping("/api/bookings")
 @SecurityRequirement(name = "bearerAuth")
-@Tag(name = "Réservations", description = "Création, consultation et vérification de conflits (SC-123 / SC-124 / SC-127)")
+@Tag(name = "Réservations", description = "Création, consultation, historique et vérification de conflits (SC-123 / SC-124 / SC-127 / SC-128)")
 public class BookingController {
 
     private final BookingService bookingService;
 
     public BookingController(BookingService bookingService) {
         this.bookingService = bookingService;
+    }
+
+    // =========================================================================
+    // SC-128 — GET /api/bookings/history
+    // =========================================================================
+
+    @Operation(
+        summary = "Historique de mes réservations passées (SC-128)",
+        description = """
+            Retourne les réservations **terminées** de l'utilisateur connecté
+            (endTime < maintenant), triées par date décroissante.
+
+            **Filtres optionnels :**
+            - `fromDate` — réservations dont le début est ≥ cette date
+            - `toDate`   — réservations dont le début est ≤ cette date
+            - `roomName` — recherche partielle sur le nom ou le numéro de la salle
+
+            Les réservations ANNULEE sont incluses dans l'historique.
+            L'isolation par utilisateur est garantie par le JWT.
+            """
+    )
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Historique retourné avec succès"),
+        @ApiResponse(responseCode = "401", description = "Non authentifié",
+                content = @Content(schema = @Schema(example = "{\"message\":\"Unauthorized\"}")))
+    })
+    @GetMapping("/history")
+    public ResponseEntity<Page<BookingResponse>> getMyHistory(
+
+            @Parameter(description = "Filtre : réservations dont le début est après cette date (ISO 8601)", example = "2026-11-01T00:00:00")
+            @RequestParam(required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime fromDate,
+
+            @Parameter(description = "Filtre : réservations dont le début est avant cette date (ISO 8601)", example = "2026-12-31T23:59:59")
+            @RequestParam(required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime toDate,
+
+            @Parameter(description = "Filtre : recherche partielle sur le nom ou le numéro de la salle", example = "A201")
+            @RequestParam(required = false) String roomName,
+
+            @ParameterObject
+            @PageableDefault(size = 10, sort = "startTime")
+            Pageable pageable,
+
+            Authentication authentication
+    ) {
+        return ResponseEntity.ok(
+                bookingService.findMyHistory(
+                        authentication.getName(), fromDate, toDate, roomName, pageable));
     }
 
     // =========================================================================
