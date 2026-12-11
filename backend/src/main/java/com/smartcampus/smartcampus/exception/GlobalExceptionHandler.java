@@ -157,6 +157,14 @@ public class GlobalExceptionHandler {
                 .body(Map.of("message", ex.getMessage()));
     }
 
+    // SC-125 — Modification impossible (réservation passée, CONFIRMEE ou ANNULEE)
+    @ExceptionHandler(BookingModificationNotAllowedException.class)
+    public ResponseEntity<Map<String, String>> handleModificationNotAllowed(
+            BookingModificationNotAllowedException ex) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(Map.of("message", ex.getMessage()));
+    }
+
     // SC-126 — Accès refusé (réservation d'un autre utilisateur)
     @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)
     public ResponseEntity<Map<String, String>> handleAccessDenied(

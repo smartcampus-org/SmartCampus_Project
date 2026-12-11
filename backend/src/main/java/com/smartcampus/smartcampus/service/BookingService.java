@@ -53,6 +53,88 @@ public class BookingService {
     }
 
     // =========================================================================
+    // SC-125 — Modification d'une réservation future EN_ATTENTE
+    // =========================================================================
+
+    /**
+     * Modifie le créneau et/ou le motif d'une réservation EN_ATTENTE future.
+     *
+     * <p>Règles appliquées dans l'ordre :
+     * <ol>
+     *   <li>La réservation doit exister (404)</li>
+     *   <li>L'utilisateur doit en être le propriétaire (403)</li>
+     *   <li>Seul le statut EN_ATTENTE est modifiable — CONFIRMEE et ANNULEE refusés (400)</li>
+     *   <li>Le créneau actuel doit être futur — startTime &gt; now (400)</li>
+     *   <li>Cohérence temporelle du nouveau créneau : startTime avant endTime</li>
+     *   <li>Aucun conflit avec une autre réservation active sur la même salle,
+     *       en excluant la réservation courante (409)</li>
+     *   <li>Mise à jour des champs startTime, endTime, reason</li>
+     * </ol>
+     *
+     * @param bookingId identifiant de la réservation à modifier
+     * @param request   nouveau créneau et motif
+     * @param email     email de l'utilisateur connecté (extrait du JWT)
+     * @return réservation mise à jour
+     */
+    @Transactional
+    public BookingResponse update(Long bookingId, BookingRequest request, String email) {
+
+        // 1. Réservation existante
+        Booking booking = bookingRepository.findById(bookingId)
+                .orElseThrow(() -> new BookingNotFoundException(bookingId));
+
+        // 2. Propriétaire uniquement
+        if (!booking.getUser().getEmail().equals(email)) {
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "Vous ne pouvez modifier que vos propres réservations.");
+        }
+
+        // 3. Seul EN_ATTENTE est modifiable
+        if (booking.getStatus() == BookingStatus.CONFIRMEE) {
+            throw new BookingModificationNotAllowedException(
+                    "Une réservation confirmée ne peut pas être modifiée.");
+        }
+        if (booking.getStatus() == BookingStatus.ANNULEE) {
+            throw new BookingModificationNotAllowedException(
+                    "Une réservation annulée ne peut pas être modifiée.");
+        }
+
+        // 4. Créneau actuel doit être futur
+        LocalDateTime now = LocalDateTime.now();
+        if (!booking.getStartTime().isAfter(now)) {
+            throw new BookingModificationNotAllowedException(
+                    "Impossible de modifier une réservation dont le créneau a déjà commencé ou est passé.");
+        }
+
+        // 5. Cohérence temporelle du nouveau créneau
+        if (!request.startTime().isBefore(request.endTime())) {
+            throw new IllegalArgumentException(
+                    "La date de début doit être antérieure à la date de fin.");
+        }
+
+        // 6. Détection de conflit — SC-127 — en excluant la réservation courante
+        Room room = booking.getRoom();
+        boolean conflict = bookingRepository.existsConflict(
+                room.getId(), request.startTime(), request.endTime(), bookingId);
+        if (conflict) {
+            throw new BookingConflictException();
+        }
+
+        // 7. Mise à jour
+        booking.setStartTime(request.startTime());
+        booking.setEndTime(request.endTime());
+        booking.setReason(request.reason());
+        bookingRepository.save(booking);
+
+        auditService.log("BOOKING_UPDATED", email,
+                "Réservation #" + bookingId + " modifiée — salle " + room.getRoomNumber()
+                        + " du " + request.startTime() + " au " + request.endTime(),
+                AuditLog.SUCCESS);
+
+        return toResponse(booking);
+    }
+
+    // =========================================================================
     // SC-126 — Annulation d'une réservation future
     // =========================================================================
 

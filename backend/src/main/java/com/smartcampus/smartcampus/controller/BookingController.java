@@ -31,26 +31,80 @@ import org.springframework.web.bind.annotation.*;
 import java.time.LocalDateTime;
 
 /**
- * SC-123 / SC-124 / SC-126 / SC-127 / SC-128 — Réservations de salles.
+ * SC-123 / SC-124 / SC-125 / SC-126 / SC-127 / SC-128 — Réservations de salles.
  *
  * <ul>
- *   <li>SC-128 : GET   /api/bookings/history            — Historique passé</li>
- *   <li>SC-127 : GET   /api/bookings/check-availability — Vérifier un créneau</li>
- *   <li>SC-124 : GET   /api/bookings/my                 — Mes réservations</li>
- *   <li>SC-123 : POST  /api/bookings                    — Créer une réservation</li>
+ *   <li>SC-128 : GET  /api/bookings/history             — Historique passé</li>
+ *   <li>SC-127 : GET  /api/bookings/check-availability  — Vérifier un créneau</li>
+ *   <li>SC-124 : GET  /api/bookings/my                  — Mes réservations</li>
+ *   <li>SC-123 : POST /api/bookings                     — Créer une réservation</li>
+ *   <li>SC-125 : PUT  /api/bookings/{id}                — Modifier une réservation</li>
  *   <li>SC-126 : PATCH /api/bookings/{id}/cancel        — Annuler une réservation</li>
  * </ul>
  */
 @RestController
 @RequestMapping("/api/bookings")
 @SecurityRequirement(name = "bearerAuth")
-@Tag(name = "Réservations", description = "Création, consultation, annulation, historique et vérification (SC-123 / SC-124 / SC-126 / SC-127 / SC-128)")
+@Tag(name = "Réservations", description = "Création, consultation, modification, annulation, historique et vérification (SC-123 à SC-128)")
 public class BookingController {
 
     private final BookingService bookingService;
 
     public BookingController(BookingService bookingService) {
         this.bookingService = bookingService;
+    }
+
+    // =========================================================================
+    // SC-125 — PUT /api/bookings/{id}
+    // =========================================================================
+
+    @Operation(
+        summary = "Modifier une réservation EN_ATTENTE future (SC-125)",
+        description = """
+            Modifie le créneau et/ou le motif d'une réservation **EN_ATTENTE** et **future**.
+
+            **Règles métier :**
+            - L'utilisateur doit être le propriétaire → `403` sinon
+            - Seules les réservations `EN_ATTENTE` sont modifiables :
+              `CONFIRMEE` → `400`, `ANNULEE` → `400`
+            - Le créneau actuel doit être futur (startTime > maintenant) → `400` sinon
+            - Le nouveau créneau ne doit pas chevaucher une autre réservation active
+              sur la même salle (la réservation en cours est exclue de la détection) → `409`
+            """
+    )
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Réservation mise à jour"),
+        @ApiResponse(
+            responseCode = "400",
+            description = "Modification impossible (réservation passée, CONFIRMEE ou ANNULEE)",
+            content = @Content(schema = @Schema(example = "{\"message\":\"Une réservation confirmée ne peut pas être modifiée.\"}"))
+        ),
+        @ApiResponse(
+            responseCode = "403",
+            description = "Accès refusé — réservation appartenant à un autre utilisateur",
+            content = @Content(schema = @Schema(example = "{\"message\":\"Vous ne pouvez modifier que vos propres réservations.\"}"))
+        ),
+        @ApiResponse(
+            responseCode = "404",
+            description = "Réservation introuvable",
+            content = @Content(schema = @Schema(example = "{\"message\":\"Réservation introuvable : 42\"}"))
+        ),
+        @ApiResponse(
+            responseCode = "409",
+            description = "Conflit de créneau sur la même salle",
+            content = @Content(schema = @Schema(example = "{\"message\":\"Ce créneau chevauche une réservation existante.\"}"))
+        ),
+        @ApiResponse(responseCode = "401", description = "Non authentifié",
+                content = @Content(schema = @Schema(example = "{\"message\":\"Unauthorized\"}")))
+    })
+    @PutMapping("/{id}")
+    public ResponseEntity<BookingResponse> update(
+            @Parameter(description = "Identifiant de la réservation à modifier", required = true)
+            @PathVariable Long id,
+            @Valid @RequestBody BookingRequest request,
+            Authentication authentication
+    ) {
+        return ResponseEntity.ok(bookingService.update(id, request, authentication.getName()));
     }
 
     // =========================================================================
