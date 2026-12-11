@@ -86,4 +86,13 @@ export const equipmentAPI = {
   remove:     (roomId, id)         => api.delete(`/rooms/${roomId}/equipments/${id}`),
 }
 
+// ── Sprint 3 — Réservations (SC-124) ─────────────────────
+export const bookingAPI = {
+  /**
+   * Mes réservations — passées et futures.
+   * @param {Object} params - { status?: 'EN_ATTENTE'|'CONFIRMEE'|'ANNULEE', page?, size?, sort? }
+   */
+  getMyBookings: (params) => api.get('/bookings/my', { params }),
+}
+
 export default api

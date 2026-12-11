@@ -2,12 +2,14 @@
  * SC-109 — Composant de pagination réutilisable.
  * Props :
  *   page        : numéro de page courant (0-indexed)
- *   totalPages  : nombre total de pages
+ *   totalPages  : nombre total de pages (prioritaire si fourni)
  *   totalItems  : nombre total d'éléments
  *   pageSize    : éléments par page
  *   onPageChange: (newPage: number) => void
  */
-export default function Pagination({ page, totalPages, totalItems, pageSize, onPageChange }) {
+export default function Pagination({ page, totalPages: totalPagesProp, totalItems, pageSize, onPageChange }) {
+  const totalPages = totalPagesProp ?? (pageSize ? Math.ceil(totalItems / pageSize) : 1)
+
   if (totalPages <= 1) return null
 
   const from = page * pageSize + 1

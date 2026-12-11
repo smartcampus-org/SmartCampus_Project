@@ -22,6 +22,9 @@ import RoomManage  from './pages/RoomManage'
 import Buildings   from './pages/Buildings'
 import Equipements from './pages/Equipements'
 
+// ── Sprint 3 — Réservations ───────────────────────────────
+import MesReservations from './pages/MesReservations'
+
 // ─────────────────────────────────────────────────────────
 // Guards
 // ─────────────────────────────────────────────────────────
@@ -124,6 +127,11 @@ export default function App() {
         {/* ── Équipements — PERSONNEL uniquement ───────── */}
         <Route path="/equipements"
           element={<RoleRoute role="PERSONNEL"><Equipements /></RoleRoute>}
+        />
+
+        {/* ── Sprint 3 — Réservations (SC-124) ──────────── */}
+        <Route path="/mes-reservations"
+          element={<PrivateRoute><MesReservations /></PrivateRoute>}
         />
 
         {/* ── Fallback ──────────────────────────────────── */}

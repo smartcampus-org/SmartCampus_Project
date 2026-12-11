@@ -12,6 +12,7 @@ const MODULES = [
 const SERVICES = [
   { icon: '📅', title: 'Emploi du temps',     desc: 'Planning hebdomadaire de vos cours',      color: '#dbeafe', path: null },
   { icon: '🚪', title: 'Salles du campus',    desc: 'Consulter les salles disponibles',        color: '#d1fae5', path: '/rooms' },
+  { icon: '🗓️', title: 'Mes réservations',   desc: 'Consulter vos réservations de salles',    color: '#ede9fe', path: '/mes-reservations' },
   { icon: '📝', title: 'Notes & résultats',   desc: 'Consulter vos relevés de notes',          color: '#d1fae5', path: null },
   { icon: '🎓', title: 'Scolarité',           desc: 'Demandes et documents administratifs',    color: '#fef3c7', path: null },
   { icon: '📚', title: 'Bibliothèque',        desc: 'Ressources pédagogiques en ligne',        color: '#ede9fe', path: null },

@@ -9,6 +9,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import java.time.LocalDateTime;
+
 @Configuration
 public class DataInitializer {
 
@@ -18,7 +20,8 @@ public class DataInitializer {
             UserRepository userRepository,
             PasswordEncoder passwordEncoder,
             BuildingRepository buildingRepository,
-            RoomRepository roomRepository
+            RoomRepository roomRepository,
+            BookingRepository bookingRepository
     ) {
 
         return args -> {
@@ -37,6 +40,9 @@ public class DataInitializer {
 
             // BACKEND 1 — Données de démonstration : bâtiments + salles
             initBuildingsAndRooms(buildingRepository, roomRepository);
+
+            // SC-124 — Données de démonstration : réservations
+            initBookings(bookingRepository, userRepository, roomRepository);
         };
     }
 
@@ -193,5 +199,88 @@ public class DataInitializer {
         room.setType(type);
         room.setStatus(status);
         roomRepository.save(room);
+    }
+
+    // -------------------------------------------------------------------------
+    // SC-124 — Données de démonstration : réservations
+    // -------------------------------------------------------------------------
+
+    private void initBookings(
+            BookingRepository bookingRepository,
+            UserRepository userRepository,
+            RoomRepository roomRepository) {
+
+        if (bookingRepository.count() > 0) return; // déjà initialisé
+
+        User etudiant = userRepository.findByEmail("etudiant@smartcampus.ma").orElse(null);
+        User professeur = userRepository.findByEmail("professeur@smartcampus.ma").orElse(null);
+
+        if (etudiant == null || roomRepository.count() == 0) return;
+
+        Room room1 = roomRepository.findAll().stream()
+                .filter(r -> "A201".equals(r.getRoomNumber())).findFirst().orElse(null);
+        Room room2 = roomRepository.findAll().stream()
+                .filter(r -> "A202".equals(r.getRoomNumber())).findFirst().orElse(null);
+        Room room3 = roomRepository.findAll().stream()
+                .filter(r -> "B101".equals(r.getRoomNumber())).findFirst().orElse(null);
+
+        LocalDateTime now = LocalDateTime.now();
+
+        // Réservations passées de l'étudiant
+        if (room1 != null) {
+            createBooking(bookingRepository, etudiant, room1,
+                    now.minusDays(10).withHour(9).withMinute(0),
+                    now.minusDays(10).withHour(11).withMinute(0),
+                    BookingStatus.CONFIRMEE, "Travaux dirigés en groupe");
+
+            createBooking(bookingRepository, etudiant, room1,
+                    now.minusDays(5).withHour(14).withMinute(0),
+                    now.minusDays(5).withHour(16).withMinute(0),
+                    BookingStatus.ANNULEE, "Projet de fin d'année");
+        }
+
+        // Réservations futures de l'étudiant
+        if (room2 != null) {
+            createBooking(bookingRepository, etudiant, room2,
+                    now.plusDays(2).withHour(10).withMinute(0),
+                    now.plusDays(2).withHour(12).withMinute(0),
+                    BookingStatus.EN_ATTENTE, "Révision algorithmique");
+
+            createBooking(bookingRepository, etudiant, room2,
+                    now.plusDays(7).withHour(14).withMinute(0),
+                    now.plusDays(7).withHour(17).withMinute(0),
+                    BookingStatus.CONFIRMEE, "TP bases de données");
+        }
+
+        if (room3 != null) {
+            createBooking(bookingRepository, etudiant, room3,
+                    now.plusDays(14).withHour(9).withMinute(0),
+                    now.plusDays(14).withHour(10).withMinute(30),
+                    BookingStatus.EN_ATTENTE, "Réunion de projet");
+        }
+
+        // Réservation du professeur (pour tester l'isolation)
+        if (professeur != null && room1 != null) {
+            createBooking(bookingRepository, professeur, room1,
+                    now.plusDays(3).withHour(8).withMinute(0),
+                    now.plusDays(3).withHour(10).withMinute(0),
+                    BookingStatus.CONFIRMEE, "Cours Algorithmique S3");
+        }
+    }
+
+    private void createBooking(
+            BookingRepository bookingRepository,
+            User user, Room room,
+            LocalDateTime start, LocalDateTime end,
+            BookingStatus status, String reason) {
+
+        Booking booking = new Booking();
+        booking.setUser(user);
+        booking.setRoom(room);
+        booking.setStartTime(start);
+        booking.setEndTime(end);
+        booking.setStatus(status);
+        booking.setReason(reason);
+        bookingRepository.save(booking);
     }
 }
