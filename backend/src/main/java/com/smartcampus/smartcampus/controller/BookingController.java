@@ -2,6 +2,7 @@ package com.smartcampus.smartcampus.controller;
 
 import com.smartcampus.smartcampus.dto.BookingRequest;
 import com.smartcampus.smartcampus.dto.BookingResponse;
+import com.smartcampus.smartcampus.dto.SlotAvailabilityResponse;
 import com.smartcampus.smartcampus.entity.BookingStatus;
 import com.smartcampus.smartcampus.service.BookingService;
 
@@ -15,36 +16,77 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDateTime;
+
 /**
- * SC-123 / SC-124 — Réservations de salles.
+ * SC-123 / SC-124 / SC-127 — Réservations de salles.
  *
  * <ul>
- *   <li>SC-124 : GET  /api/bookings/my          — Mes réservations (paginées, filtrables)</li>
- *   <li>SC-123 : POST /api/bookings              — Créer une réservation</li>
+ *   <li>SC-124 : GET  /api/bookings/my                  — Mes réservations</li>
+ *   <li>SC-123 : POST /api/bookings                     — Créer une réservation</li>
+ *   <li>SC-127 : GET  /api/bookings/check-availability  — Vérifier un créneau</li>
  * </ul>
- *
- * Toutes les routes nécessitent un token JWT valide.
  */
 @RestController
 @RequestMapping("/api/bookings")
 @SecurityRequirement(name = "bearerAuth")
-@Tag(name = "Réservations", description = "Création et consultation des réservations (SC-123 / SC-124)")
+@Tag(name = "Réservations", description = "Création, consultation et vérification de conflits (SC-123 / SC-124 / SC-127)")
 public class BookingController {
 
     private final BookingService bookingService;
 
     public BookingController(BookingService bookingService) {
         this.bookingService = bookingService;
+    }
+
+    // =========================================================================
+    // SC-127 — GET /api/bookings/check-availability
+    // =========================================================================
+
+    @Operation(
+        summary = "Vérifier la disponibilité d'un créneau (SC-127)",
+        description = """
+            Vérifie si un créneau est libre pour une salle donnée **sans créer de réservation**.
+
+            **Règles SC-127 :**
+            - Ignore les réservations `ANNULEE`
+            - Détecte les conflits avec `EN_ATTENTE` et `CONFIRMEE`
+            - Algorithme : `startTime < fin_existante ET endTime > début_existant`
+            - En cas de conflit : `available = false`,
+              message = `"Ce créneau chevauche une réservation existante."`
+            - Créneau libre : `available = true`
+            """
+    )
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Résultat de disponibilité"),
+        @ApiResponse(responseCode = "400", description = "Paramètres invalides"),
+        @ApiResponse(responseCode = "401", description = "Non authentifié",
+                content = @Content(schema = @Schema(example = "{\"message\":\"Unauthorized\"}")))
+    })
+    @GetMapping("/check-availability")
+    public ResponseEntity<SlotAvailabilityResponse> checkAvailability(
+            @Parameter(description = "Identifiant de la salle", required = true)
+            @RequestParam @NotNull Long roomId,
+
+            @Parameter(description = "Début du créneau (ISO 8601)", example = "2026-12-20T09:00:00", required = true)
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime startTime,
+
+            @Parameter(description = "Fin du créneau (ISO 8601)", example = "2026-12-20T11:00:00", required = true)
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime endTime
+    ) {
+        return ResponseEntity.ok(bookingService.checkAvailability(roomId, startTime, endTime));
     }
 
     // =========================================================================
@@ -74,7 +116,7 @@ public class BookingController {
         @ApiResponse(
             responseCode = "409",
             description = "Conflit de créneau — salle déjà réservée sur cette plage horaire",
-            content = @Content(schema = @Schema(example = "{\"message\":\"La salle A201 est déjà réservée sur ce créneau.\"}"))
+            content = @Content(schema = @Schema(example = "{\"message\":\"Ce créneau chevauche une réservation existante.\"}"))
         ),
         @ApiResponse(
             responseCode = "401",

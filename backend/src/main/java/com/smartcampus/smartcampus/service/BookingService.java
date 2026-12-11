@@ -2,6 +2,7 @@ package com.smartcampus.smartcampus.service;
 
 import com.smartcampus.smartcampus.dto.BookingRequest;
 import com.smartcampus.smartcampus.dto.BookingResponse;
+import com.smartcampus.smartcampus.dto.SlotAvailabilityResponse;
 import com.smartcampus.smartcampus.entity.*;
 import com.smartcampus.smartcampus.exception.*;
 import com.smartcampus.smartcampus.repository.*;
@@ -71,6 +72,49 @@ public class BookingService {
     }
 
     // =========================================================================
+    // SC-127 — Vérification de disponibilité d'un créneau (sans créer)
+    // =========================================================================
+
+    /**
+     * Vérifie si un créneau est disponible pour une salle donnée sans créer
+     * de réservation. Utilisé par le frontend pour un retour en temps réel.
+     * <p>
+     * Règles SC-127 : ignore ANNULEE, vérifie EN_ATTENTE et CONFIRMEE.
+     *
+     * @param roomId    identifiant de la salle
+     * @param startTime début du créneau
+     * @param endTime   fin du créneau
+     * @return résultat de disponibilité avec message
+     */
+    @Transactional(readOnly = true)
+    public SlotAvailabilityResponse checkAvailability(
+            Long roomId, LocalDateTime startTime, LocalDateTime endTime) {
+
+        Room room = roomRepository.findById(roomId)
+                .orElseThrow(() -> new RoomNotFoundException(roomId));
+
+        // Salle non réservable structurellement
+        if (room.getStatus() == RoomStatus.EN_MAINTENANCE
+                || room.getStatus() == RoomStatus.DESACTIVEE) {
+            return new SlotAvailabilityResponse(
+                    false, roomId, startTime, endTime,
+                    "La salle « " + room.getRoomNumber()
+                            + " » n'est pas disponible (statut : " + room.getStatus() + ").");
+        }
+
+        boolean conflict = bookingRepository.existsConflict(roomId, startTime, endTime, null);
+
+        return new SlotAvailabilityResponse(
+                !conflict,
+                roomId,
+                startTime,
+                endTime,
+                conflict
+                        ? "Ce créneau chevauche une réservation existante."
+                        : "Ce créneau est disponible.");
+    }
+
+    // =========================================================================
     // SC-123 — Création d'une réservation
     // =========================================================================
 
@@ -107,11 +151,13 @@ public class BookingService {
             throw new RoomNotAvailableException(room.getRoomNumber(), room.getStatus().name());
         }
 
-        // 3. Détection de conflit de créneau (409)
+        // 3. Détection de conflit de créneau — SC-127
+        // Ignore les réservations ANNULEE, vérifie EN_ATTENTE et CONFIRMEE uniquement.
+        // Message imposé par SC-127 : "Ce créneau chevauche une réservation existante."
         boolean conflict = bookingRepository.existsConflict(
-                room.getId(), request.startTime(), request.endTime());
+                room.getId(), request.startTime(), request.endTime(), null);
         if (conflict) {
-            throw new BookingConflictException(room.getRoomNumber());
+            throw new BookingConflictException();
         }
 
         // 4. Utilisateur connecté

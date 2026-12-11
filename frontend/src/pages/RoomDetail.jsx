@@ -1,7 +1,6 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import Navbar from '../components/Navbar'
-import BookingStatusBadge from '../components/BookingStatusBadge'
 import { roomAPI, equipmentAPI, bookingAPI } from '../services/api'
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -53,13 +52,17 @@ export default function RoomDetail() {
   const [eqEditId,    setEqEditId]    = useState(null)
   const [eqMsg,       setEqMsg]       = useState('')
 
-  // Réservation (SC-123)
+  // Réservation (SC-123 / SC-127)
   const minDt = minDatetimeLocal()
-  const [showBooking,  setShowBooking]  = useState(false)
-  const [bookingForm,  setBookingForm]  = useState({ startTime: '', endTime: '', reason: '' })
-  const [bookingMsg,   setBookingMsg]   = useState('')
-  const [bookingOk,    setBookingOk]    = useState(false)
-  const [bookingLoading, setBookingLoading] = useState(false)
+  const [showBooking,     setShowBooking]     = useState(false)
+  const [bookingForm,     setBookingForm]     = useState({ startTime: '', endTime: '', reason: '' })
+  const [bookingMsg,      setBookingMsg]      = useState('')
+  const [bookingOk,       setBookingOk]       = useState(false)
+  const [bookingLoading,  setBookingLoading]  = useState(false)
+  // SC-127 — disponibilité du créneau (vérification en temps réel)
+  const [slotStatus,      setSlotStatus]      = useState(null) // null | 'checking' | 'available' | 'conflict'
+  const [slotMessage,     setSlotMessage]     = useState('')
+  const debounceRef = useRef(null)
 
   useEffect(() => { load() }, [id])
 
@@ -136,6 +139,31 @@ export default function RoomDetail() {
 
   // ── Réservation (SC-123) ─────────────────────────────────────────────────
 
+  /** SC-127 — Vérifie la disponibilité avec debounce 600ms après saisie des dates */
+  const checkSlotAvailability = useCallback((startTime, endTime) => {
+    setSlotStatus(null)
+    setSlotMessage('')
+    if (!startTime || !endTime) return
+    if (startTime >= endTime) return
+
+    clearTimeout(debounceRef.current)
+    setSlotStatus('checking')
+    debounceRef.current = setTimeout(async () => {
+      try {
+        const res = await bookingAPI.checkAvailability(
+          parseInt(id),
+          startTime,
+          endTime
+        )
+        setSlotStatus(res.data.available ? 'available' : 'conflict')
+        setSlotMessage(res.data.message)
+      } catch {
+        setSlotStatus(null)
+        setSlotMessage('')
+      }
+    }, 600)
+  }, [id])
+
   const handleBookingSubmit = async e => {
     e.preventDefault()
     setBookingMsg('')
@@ -151,6 +179,7 @@ export default function RoomDetail() {
       setBookingOk(true)
       setBookingMsg('Réservation créée avec succès ! Statut : En attente de confirmation.')
       setBookingForm({ startTime: '', endTime: '', reason: '' })
+      setSlotStatus(null)
       setShowBooking(false)
       load()
       setTimeout(() => { setBookingMsg(''); setBookingOk(false) }, 6000)
@@ -300,7 +329,11 @@ export default function RoomDetail() {
                       type="datetime-local"
                       min={minDt}
                       value={bookingForm.startTime}
-                      onChange={e => setBookingForm({ ...bookingForm, startTime: e.target.value })}
+                      onChange={e => {
+                        const v = e.target.value
+                        setBookingForm(f => ({ ...f, startTime: v }))
+                        checkSlotAvailability(v, bookingForm.endTime)
+                      }}
                       required
                     />
                   </div>
@@ -310,11 +343,47 @@ export default function RoomDetail() {
                       type="datetime-local"
                       min={bookingForm.startTime || minDt}
                       value={bookingForm.endTime}
-                      onChange={e => setBookingForm({ ...bookingForm, endTime: e.target.value })}
+                      onChange={e => {
+                        const v = e.target.value
+                        setBookingForm(f => ({ ...f, endTime: v }))
+                        checkSlotAvailability(bookingForm.startTime, v)
+                      }}
                       required
                     />
                   </div>
                 </div>
+
+                {/* SC-127 — Indicateur de disponibilité du créneau */}
+                {slotStatus && (
+                  <div style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    padding: '8px 14px',
+                    borderRadius: 8,
+                    marginBottom: 12,
+                    fontSize: 13,
+                    fontWeight: 600,
+                    background: slotStatus === 'available' ? '#d1fae5'
+                              : slotStatus === 'conflict'  ? '#fee2e2'
+                              : '#f0f4f8',
+                    color:      slotStatus === 'available' ? '#065f46'
+                              : slotStatus === 'conflict'  ? '#991b1b'
+                              : 'var(--gray-500)',
+                    border: `1px solid ${
+                              slotStatus === 'available' ? '#6ee7b7'
+                            : slotStatus === 'conflict'  ? '#fca5a5'
+                            : 'var(--gray-200)'}`,
+                  }}>
+                    <span style={{ fontSize: 16 }}>
+                      {slotStatus === 'available' ? '✅'
+                     : slotStatus === 'conflict'  ? '⚠️'
+                     : '⏳'}
+                    </span>
+                    {slotStatus === 'checking' ? 'Vérification en cours...' : slotMessage}
+                  </div>
+                )}
+
                 <div className="form-group" style={{ marginBottom: 16 }}>
                   <label>Motif (optionnel)</label>
                   <input
@@ -329,7 +398,7 @@ export default function RoomDetail() {
                     type="submit"
                     className="btn btn-primary"
                     style={{ width: 'auto', padding: '9px 22px', fontSize: 14 }}
-                    disabled={bookingLoading}
+                    disabled={bookingLoading || slotStatus === 'conflict' || slotStatus === 'checking'}
                   >
                     {bookingLoading ? '⏳ Envoi...' : '✅ Confirmer la réservation'}
                   </button>

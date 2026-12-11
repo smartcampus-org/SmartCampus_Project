@@ -58,11 +58,20 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
             Pageable pageable);
 
     /**
-     * SC-123 — Détecte un chevauchement de créneaux sur une salle donnée.
-     * Un conflit existe si une réservation active (EN_ATTENTE ou CONFIRMEE)
-     * chevauche le créneau [startTime, endTime[.
+     * SC-127 — Détecte un chevauchement de créneaux sur une salle donnée.
      * <p>
-     * Deux créneaux [a,b[ et [c,d[ se chevauchent si : a < d ET c < b.
+     * Règles exactes de SC-127 :
+     * <ul>
+     *   <li>Vérifie les réservations EN_ATTENTE <strong>et</strong> CONFIRMEE uniquement</li>
+     *   <li>Les réservations ANNULEE sont <strong>ignorées</strong></li>
+     *   <li>Algorithme de chevauchement : début_nouveau &lt; fin_existante
+     *       <strong>ET</strong> fin_nouveau &gt; début_existante</li>
+     * </ul>
+     *
+     * @param roomId    identifiant de la salle
+     * @param startTime début du nouveau créneau
+     * @param endTime   fin du nouveau créneau
+     * @param excludeId identifiant de réservation à exclure (null pour une création)
      */
     @Query("""
         SELECT COUNT(b) > 0 FROM Booking b
@@ -70,13 +79,15 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
           AND b.status IN (
               com.smartcampus.smartcampus.entity.BookingStatus.EN_ATTENTE,
               com.smartcampus.smartcampus.entity.BookingStatus.CONFIRMEE)
+          AND (:excludeId IS NULL OR b.id <> :excludeId)
           AND b.startTime < :endTime
           AND b.endTime   > :startTime
         """)
     boolean existsConflict(
             @Param("roomId")    Long roomId,
             @Param("startTime") java.time.LocalDateTime startTime,
-            @Param("endTime")   java.time.LocalDateTime endTime);
+            @Param("endTime")   java.time.LocalDateTime endTime,
+            @Param("excludeId") Long excludeId);
 
     /**
      * SC-123 — Scheduler : réservations CONFIRMEES dont le créneau vient de commencer
