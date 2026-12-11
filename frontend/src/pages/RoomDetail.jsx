@@ -1,7 +1,26 @@
 import { useState, useEffect } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import Navbar from '../components/Navbar'
-import { roomAPI, equipmentAPI } from '../services/api'
+import BookingStatusBadge from '../components/BookingStatusBadge'
+import { roomAPI, equipmentAPI, bookingAPI } from '../services/api'
+
+// ── Helpers ──────────────────────────────────────────────────────────────────
+
+/** Formate un LocalDateTime en valeur compatible <input type="datetime-local"> */
+function toDatetimeLocal(dt) {
+  if (!dt) return ''
+  const d = new Date(dt)
+  const pad = n => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+/** Renvoie la valeur minimale pour un datetime-local (maintenant arrondi à la prochaine heure) */
+function minDatetimeLocal() {
+  const d = new Date()
+  d.setMinutes(0, 0, 0)
+  d.setHours(d.getHours() + 1)
+  return toDatetimeLocal(d)
+}
 
 const STATUS_LABELS = {
   DISPONIBLE:     { label: 'Disponible',    color: '#d1fae5', text: '#065f46' },
@@ -33,6 +52,14 @@ export default function RoomDetail() {
   const [eqForm,      setEqForm]      = useState({ name: '', type: '', quantity: 1, functional: true, notes: '' })
   const [eqEditId,    setEqEditId]    = useState(null)
   const [eqMsg,       setEqMsg]       = useState('')
+
+  // Réservation (SC-123)
+  const minDt = minDatetimeLocal()
+  const [showBooking,  setShowBooking]  = useState(false)
+  const [bookingForm,  setBookingForm]  = useState({ startTime: '', endTime: '', reason: '' })
+  const [bookingMsg,   setBookingMsg]   = useState('')
+  const [bookingOk,    setBookingOk]    = useState(false)
+  const [bookingLoading, setBookingLoading] = useState(false)
 
   useEffect(() => { load() }, [id])
 
@@ -105,6 +132,34 @@ export default function RoomDetail() {
     setEqEditId(eq.id)
     setEqForm({ name: eq.name, type: eq.type, quantity: eq.quantity, functional: eq.functional, notes: eq.notes || '' })
     setShowEqForm(true)
+  }
+
+  // ── Réservation (SC-123) ─────────────────────────────────────────────────
+
+  const handleBookingSubmit = async e => {
+    e.preventDefault()
+    setBookingMsg('')
+    setBookingOk(false)
+    setBookingLoading(true)
+    try {
+      await bookingAPI.create({
+        roomId:    parseInt(id),
+        startTime: bookingForm.startTime,
+        endTime:   bookingForm.endTime,
+        reason:    bookingForm.reason || undefined,
+      })
+      setBookingOk(true)
+      setBookingMsg('Réservation créée avec succès ! Statut : En attente de confirmation.')
+      setBookingForm({ startTime: '', endTime: '', reason: '' })
+      setShowBooking(false)
+      load()
+      setTimeout(() => { setBookingMsg(''); setBookingOk(false) }, 6000)
+    } catch (err) {
+      setBookingOk(false)
+      setBookingMsg(err.response?.data?.message || 'Une erreur est survenue.')
+    } finally {
+      setBookingLoading(false)
+    }
   }
 
   if (loading) return (
@@ -208,6 +263,84 @@ export default function RoomDetail() {
           )}
           {statusMsg && <div className={`alert ${statusMsg.startsWith('Erreur') ? 'alert-error' : 'alert-success'}`} style={{ marginTop: 12, marginBottom: 0 }}>{statusMsg}</div>}
         </div>
+
+        {/* ── Réservation (SC-123) ── visible si salle DISPONIBLE ────────── */}
+        {room.status === 'DISPONIBLE' && (
+          <div className="profile-card" style={{ marginBottom: 20 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: showBooking ? 16 : 0, borderBottom: showBooking ? '1px solid var(--gray-200)' : 'none', paddingBottom: showBooking ? 12 : 0 }}>
+              <div>
+                <h2 style={{ margin: 0, border: 'none', padding: 0 }}>📅 Réserver cette salle</h2>
+                {!showBooking && (
+                  <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--gray-500)' }}>
+                    Cette salle est disponible. Choisissez un créneau pour la réserver.
+                  </p>
+                )}
+              </div>
+              <button
+                className={showBooking ? 'btn btn-outline' : 'btn btn-primary'}
+                style={{ width: 'auto', padding: '9px 18px', fontSize: 14 }}
+                onClick={() => { setShowBooking(!showBooking); setBookingMsg(''); setBookingOk(false) }}
+              >
+                {showBooking ? 'Annuler' : '+ Réserver'}
+              </button>
+            </div>
+
+            {bookingMsg && (
+              <div className={`alert ${bookingOk ? 'alert-success' : 'alert-error'}`} style={{ marginBottom: showBooking ? 12 : 0, marginTop: showBooking ? 0 : 12 }}>
+                {bookingMsg}
+              </div>
+            )}
+
+            {showBooking && (
+              <form onSubmit={handleBookingSubmit}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label>Date et heure de début <span style={{ color: 'var(--error)' }}>*</span></label>
+                    <input
+                      type="datetime-local"
+                      min={minDt}
+                      value={bookingForm.startTime}
+                      onChange={e => setBookingForm({ ...bookingForm, startTime: e.target.value })}
+                      required
+                    />
+                  </div>
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label>Date et heure de fin <span style={{ color: 'var(--error)' }}>*</span></label>
+                    <input
+                      type="datetime-local"
+                      min={bookingForm.startTime || minDt}
+                      value={bookingForm.endTime}
+                      onChange={e => setBookingForm({ ...bookingForm, endTime: e.target.value })}
+                      required
+                    />
+                  </div>
+                </div>
+                <div className="form-group" style={{ marginBottom: 16 }}>
+                  <label>Motif (optionnel)</label>
+                  <input
+                    placeholder="ex : Révision algorithmique, Réunion de projet..."
+                    value={bookingForm.reason}
+                    onChange={e => setBookingForm({ ...bookingForm, reason: e.target.value })}
+                    maxLength={500}
+                  />
+                </div>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                  <button
+                    type="submit"
+                    className="btn btn-primary"
+                    style={{ width: 'auto', padding: '9px 22px', fontSize: 14 }}
+                    disabled={bookingLoading}
+                  >
+                    {bookingLoading ? '⏳ Envoi...' : '✅ Confirmer la réservation'}
+                  </button>
+                  <span style={{ fontSize: 12, color: 'var(--gray-400)' }}>
+                    La réservation sera créée avec le statut <strong>En attente</strong>.
+                  </span>
+                </div>
+              </form>
+            )}
+          </div>
+        )}
 
         {/* Équipements */}
         <div className="profile-card" style={{ marginBottom: 20 }}>

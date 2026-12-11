@@ -1,72 +1,208 @@
 package com.smartcampus.smartcampus.service;
 
+import com.smartcampus.smartcampus.dto.BookingRequest;
 import com.smartcampus.smartcampus.dto.BookingResponse;
-import com.smartcampus.smartcampus.entity.Booking;
-import com.smartcampus.smartcampus.entity.BookingStatus;
-import com.smartcampus.smartcampus.repository.BookingRepository;
+import com.smartcampus.smartcampus.entity.*;
+import com.smartcampus.smartcampus.exception.*;
+import com.smartcampus.smartcampus.repository.*;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
+import java.util.List;
+
 /**
- * SC-124 — Logique métier des réservations de salles.
- * <p>
- * Toutes les lectures sont filtrées par l'email de l'utilisateur connecté :
- * un utilisateur ne peut jamais voir les réservations des autres.
+ * SC-123 / SC-124 — Logique métier des réservations de salles.
+ *
+ * <ul>
+ *   <li>SC-124 : consultation des réservations de l'utilisateur connecté</li>
+ *   <li>SC-123 : création d'une réservation avec règles métier strictes</li>
+ *   <li>SC-123 : scheduler toutes les minutes pour DISPONIBLE → OCCUPEE et retour</li>
+ * </ul>
  */
 @Service
-@Transactional(readOnly = true)
 public class BookingService {
 
-    private final BookingRepository bookingRepository;
+    private static final Logger log = LoggerFactory.getLogger(BookingService.class);
 
-    public BookingService(BookingRepository bookingRepository) {
-        this.bookingRepository = bookingRepository;
+    private final BookingRepository          bookingRepository;
+    private final RoomRepository             roomRepository;
+    private final UserRepository             userRepository;
+    private final RoomStatusHistoryRepository historyRepository;
+    private final AuditService               auditService;
+
+    public BookingService(
+            BookingRepository bookingRepository,
+            RoomRepository roomRepository,
+            UserRepository userRepository,
+            RoomStatusHistoryRepository historyRepository,
+            AuditService auditService
+    ) {
+        this.bookingRepository  = bookingRepository;
+        this.roomRepository     = roomRepository;
+        this.userRepository     = userRepository;
+        this.historyRepository  = historyRepository;
+        this.auditService       = auditService;
     }
 
     // =========================================================================
     // SC-124 — Consultation "Mes réservations"
     // =========================================================================
 
-    /**
-     * Retourne toutes les réservations (passées et futures) de l'utilisateur connecté.
-     *
-     * @param email    email extrait du principal JWT
-     * @param pageable pagination et tri
-     * @return page de réservations (toutes, sans filtre de statut)
-     */
+    @Transactional(readOnly = true)
     public Page<BookingResponse> findMyBookings(String email, Pageable pageable) {
         return bookingRepository
                 .findByUserEmail(email, pageable)
                 .map(this::toResponse);
     }
 
-    /**
-     * Retourne les réservations de l'utilisateur connecté filtrées par statut.
-     *
-     * @param email    email extrait du principal JWT
-     * @param status   statut cible (EN_ATTENTE, CONFIRMEE, ANNULEE)
-     * @param pageable pagination et tri
-     * @return page de réservations filtrées
-     */
+    @Transactional(readOnly = true)
     public Page<BookingResponse> findMyBookingsByStatus(
             String email, BookingStatus status, Pageable pageable) {
-
         return bookingRepository
                 .findByUserEmailAndStatus(email, status, pageable)
                 .map(this::toResponse);
     }
 
     // =========================================================================
-    // Mapping interne
+    // SC-123 — Création d'une réservation
     // =========================================================================
+
+    /**
+     * Crée une réservation pour l'utilisateur connecté.
+     *
+     * <p>Règles appliquées dans l'ordre :
+     * <ol>
+     *   <li>Validation temporelle : startTime avant endTime</li>
+     *   <li>La salle doit être DISPONIBLE (400 sinon)</li>
+     *   <li>Aucune réservation active (EN_ATTENTE ou CONFIRMEE) ne chevauche le créneau (409 sinon)</li>
+     *   <li>Création avec statut EN_ATTENTE</li>
+     * </ol>
+     *
+     * @param request données de la réservation
+     * @param email   email extrait du principal JWT
+     * @return réservation créée
+     */
+    @Transactional
+    public BookingResponse create(BookingRequest request, String email) {
+
+        // 1. Cohérence temporelle
+        if (!request.startTime().isBefore(request.endTime())) {
+            throw new IllegalArgumentException(
+                    "La date de début doit être antérieure à la date de fin.");
+        }
+
+        // 2. Salle existante et DISPONIBLE
+        Room room = roomRepository.findById(request.roomId())
+                .orElseThrow(() -> new RoomNotFoundException(request.roomId()));
+
+        if (room.getStatus() == RoomStatus.EN_MAINTENANCE
+                || room.getStatus() == RoomStatus.DESACTIVEE) {
+            throw new RoomNotAvailableException(room.getRoomNumber(), room.getStatus().name());
+        }
+
+        // 3. Détection de conflit de créneau (409)
+        boolean conflict = bookingRepository.existsConflict(
+                room.getId(), request.startTime(), request.endTime());
+        if (conflict) {
+            throw new BookingConflictException(room.getRoomNumber());
+        }
+
+        // 4. Utilisateur connecté
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new UserNotFoundException(email));
+
+        // 5. Création avec statut EN_ATTENTE
+        Booking booking = new Booking();
+        booking.setUser(user);
+        booking.setRoom(room);
+        booking.setStartTime(request.startTime());
+        booking.setEndTime(request.endTime());
+        booking.setReason(request.reason());
+        booking.setStatus(BookingStatus.EN_ATTENTE);
+
+        Booking saved = bookingRepository.save(booking);
+
+        auditService.log("BOOKING_CREATED", email,
+                "Réservation créée pour salle " + room.getRoomNumber()
+                        + " du " + request.startTime() + " au " + request.endTime(),
+                AuditLog.SUCCESS);
+
+        return toResponse(saved);
+    }
+
+    // =========================================================================
+    // SC-123 — Scheduler : DISPONIBLE → OCCUPEE et OCCUPEE → DISPONIBLE
+    // =========================================================================
+
+    /**
+     * Toutes les minutes : passe les salles en OCCUPEE lorsque le créneau d'une
+     * réservation CONFIRMEE commence, et les libère quand il se termine.
+     *
+     * <p>Une réservation EN_ATTENTE ne déclenche <strong>pas</strong> le passage
+     * en OCCUPEE ; seules les CONFIRMEE le font.
+     */
+    @Scheduled(fixedRate = 60_000)
+    @Transactional
+    public void syncRoomStatuses() {
+        LocalDateTime now = LocalDateTime.now();
+
+        // — Début de créneau : DISPONIBLE → OCCUPEE
+        List<Booking> starting = bookingRepository.findActiveConfirmedBookings(now);
+        for (Booking b : starting) {
+            Room room = b.getRoom();
+            if (room.getStatus() != RoomStatus.OCCUPEE) {
+                recordStatusChange(room, RoomStatus.OCCUPEE,
+                        "Réservation #" + b.getId() + " en cours",
+                        "scheduler");
+                room.setStatus(RoomStatus.OCCUPEE);
+                roomRepository.save(room);
+                log.info("[SCHEDULER] Salle {} passée en OCCUPEE (réservation #{})",
+                        room.getRoomNumber(), b.getId());
+            }
+        }
+
+        // — Fin de créneau : OCCUPEE → DISPONIBLE
+        List<Booking> finished = bookingRepository.findFinishedBookings(now);
+        for (Booking b : finished) {
+            Room room = b.getRoom();
+            recordStatusChange(room, RoomStatus.DISPONIBLE,
+                    "Fin réservation #" + b.getId(),
+                    "scheduler");
+            room.setStatus(RoomStatus.DISPONIBLE);
+            roomRepository.save(room);
+            log.info("[SCHEDULER] Salle {} libérée (réservation #{} terminée)",
+                    room.getRoomNumber(), b.getId());
+        }
+    }
+
+    // =========================================================================
+    // Helpers
+    // =========================================================================
+
+    private void recordStatusChange(Room room, RoomStatus newStatus,
+                                    String reason, String changedBy) {
+        RoomStatusHistory h = new RoomStatusHistory();
+        h.setRoom(room);
+        h.setOldStatus(room.getStatus());
+        h.setNewStatus(newStatus);
+        h.setChangedBy(changedBy);
+        h.setReason(reason);
+        historyRepository.save(h);
+    }
 
     private BookingResponse toResponse(Booking b) {
         return new BookingResponse(
                 b.getId(),
-                b.getRoom().getName() != null ? b.getRoom().getName() : b.getRoom().getRoomNumber(),
+                b.getRoom().getName() != null
+                        ? b.getRoom().getName()
+                        : b.getRoom().getRoomNumber(),
                 b.getRoom().getRoomNumber(),
                 b.getRoom().getBuilding().getName(),
                 b.getStartTime(),

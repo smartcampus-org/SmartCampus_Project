@@ -133,6 +133,22 @@ public class GlobalExceptionHandler {
                 .body(Map.of("message", ex.getMessage()));
     }
 
+    // SC-123 — Salle non disponible pour réservation (EN_MAINTENANCE / DESACTIVEE)
+    @ExceptionHandler(RoomNotAvailableException.class)
+    public ResponseEntity<Map<String, String>> handleRoomNotAvailable(
+            RoomNotAvailableException ex) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(Map.of("message", ex.getMessage()));
+    }
+
+    // SC-123 — Conflit de créneau (réservation qui se chevauche)
+    @ExceptionHandler(BookingConflictException.class)
+    public ResponseEntity<Map<String, String>> handleBookingConflict(
+            BookingConflictException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(Map.of("message", ex.getMessage()));
+    }
+
     // Validation des champs (@Valid)
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<Map<String, String>> handleValidationErrors(
