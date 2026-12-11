@@ -31,25 +31,72 @@ import org.springframework.web.bind.annotation.*;
 import java.time.LocalDateTime;
 
 /**
- * SC-123 / SC-124 / SC-127 / SC-128 — Réservations de salles.
+ * SC-123 / SC-124 / SC-126 / SC-127 / SC-128 — Réservations de salles.
  *
  * <ul>
- *   <li>SC-128 : GET  /api/bookings/history            — Historique passé (filtres date + salle)</li>
- *   <li>SC-127 : GET  /api/bookings/check-availability — Vérifier un créneau</li>
- *   <li>SC-123 : POST /api/bookings                    — Créer une réservation</li>
- *   <li>SC-124 : GET  /api/bookings/my                 — Mes réservations</li>
+ *   <li>SC-128 : GET   /api/bookings/history            — Historique passé</li>
+ *   <li>SC-127 : GET   /api/bookings/check-availability — Vérifier un créneau</li>
+ *   <li>SC-124 : GET   /api/bookings/my                 — Mes réservations</li>
+ *   <li>SC-123 : POST  /api/bookings                    — Créer une réservation</li>
+ *   <li>SC-126 : PATCH /api/bookings/{id}/cancel        — Annuler une réservation</li>
  * </ul>
  */
 @RestController
 @RequestMapping("/api/bookings")
 @SecurityRequirement(name = "bearerAuth")
-@Tag(name = "Réservations", description = "Création, consultation, historique et vérification de conflits (SC-123 / SC-124 / SC-127 / SC-128)")
+@Tag(name = "Réservations", description = "Création, consultation, annulation, historique et vérification (SC-123 / SC-124 / SC-126 / SC-127 / SC-128)")
 public class BookingController {
 
     private final BookingService bookingService;
 
     public BookingController(BookingService bookingService) {
         this.bookingService = bookingService;
+    }
+
+    // =========================================================================
+    // SC-126 — PATCH /api/bookings/{id}/cancel
+    // =========================================================================
+
+    @Operation(
+        summary = "Annuler une réservation future (SC-126)",
+        description = """
+            Annule une réservation **future** de l'utilisateur connecté.
+
+            **Règles métier :**
+            - L'utilisateur doit être le propriétaire de la réservation → `403` sinon
+            - Le créneau doit ne pas avoir encore commencé (startTime > maintenant) → `400` sinon
+            - La réservation ne doit pas être déjà annulée → `400` sinon
+            - Le statut passe à `ANNULEE`
+            - Si la salle était `OCCUPEE` suite à cette réservation, elle repasse à `DISPONIBLE`
+            """
+    )
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Réservation annulée — statut ANNULEE"),
+        @ApiResponse(
+            responseCode = "400",
+            description = "Annulation impossible (réservation passée ou déjà annulée)",
+            content = @Content(schema = @Schema(example = "{\"message\":\"Impossible d'annuler une réservation dont le créneau a déjà commencé ou est passé.\"}"))
+        ),
+        @ApiResponse(
+            responseCode = "403",
+            description = "Accès refusé — réservation appartenant à un autre utilisateur",
+            content = @Content(schema = @Schema(example = "{\"message\":\"Vous ne pouvez annuler que vos propres réservations.\"}"))
+        ),
+        @ApiResponse(
+            responseCode = "404",
+            description = "Réservation introuvable",
+            content = @Content(schema = @Schema(example = "{\"message\":\"Réservation introuvable : 42\"}"))
+        ),
+        @ApiResponse(responseCode = "401", description = "Non authentifié",
+                content = @Content(schema = @Schema(example = "{\"message\":\"Unauthorized\"}")))
+    })
+    @PatchMapping("/{id}/cancel")
+    public ResponseEntity<BookingResponse> cancel(
+            @Parameter(description = "Identifiant de la réservation à annuler", required = true)
+            @PathVariable Long id,
+            Authentication authentication
+    ) {
+        return ResponseEntity.ok(bookingService.cancel(id, authentication.getName()));
     }
 
     // =========================================================================

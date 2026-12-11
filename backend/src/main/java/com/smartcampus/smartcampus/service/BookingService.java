@@ -53,6 +53,77 @@ public class BookingService {
     }
 
     // =========================================================================
+    // SC-126 — Annulation d'une réservation future
+    // =========================================================================
+
+    /**
+     * Annule une réservation future appartenant à l'utilisateur connecté.
+     *
+     * <p>Règles appliquées dans l'ordre :
+     * <ol>
+     *   <li>La réservation doit exister (404 sinon)</li>
+     *   <li>L'utilisateur doit en être le propriétaire (403 sinon)</li>
+     *   <li>La réservation ne doit pas être déjà annulée (400)</li>
+     *   <li>Le créneau doit être futur — startTime &gt; now (400 sinon)</li>
+     *   <li>Statut → ANNULEE</li>
+     *   <li>Si la salle était OCCUPEE à cause de cette réservation (CONFIRMEE en cours),
+     *       elle repasse à DISPONIBLE</li>
+     * </ol>
+     *
+     * @param bookingId identifiant de la réservation à annuler
+     * @param email     email de l'utilisateur connecté (extrait du JWT)
+     * @return réservation mise à jour avec statut ANNULEE
+     */
+    @Transactional
+    public BookingResponse cancel(Long bookingId, String email) {
+
+        // 1. Réservation existante
+        Booking booking = bookingRepository.findById(bookingId)
+                .orElseThrow(() -> new BookingNotFoundException(bookingId));
+
+        // 2. Propriétaire uniquement
+        if (!booking.getUser().getEmail().equals(email)) {
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "Vous ne pouvez annuler que vos propres réservations.");
+        }
+
+        // 3. Déjà annulée
+        if (booking.getStatus() == BookingStatus.ANNULEE) {
+            throw new BookingCancellationNotAllowedException(
+                    "Cette réservation est déjà annulée.");
+        }
+
+        // 4. Réservation passée — startTime doit être dans le futur
+        LocalDateTime now = LocalDateTime.now();
+        if (!booking.getStartTime().isAfter(now)) {
+            throw new BookingCancellationNotAllowedException(
+                    "Impossible d'annuler une réservation dont le créneau a déjà commencé ou est passé.");
+        }
+
+        // 5. Passage à ANNULEE
+        booking.setStatus(BookingStatus.ANNULEE);
+        bookingRepository.save(booking);
+
+        // 6. Libération de la salle si elle était OCCUPEE par cette réservation
+        // (cas CONFIRMEE qui aurait déjà déclenché le scheduler)
+        Room room = booking.getRoom();
+        if (room.getStatus() == RoomStatus.OCCUPEE) {
+            recordStatusChange(room, RoomStatus.DISPONIBLE,
+                    "Annulation réservation #" + bookingId, email);
+            room.setStatus(RoomStatus.DISPONIBLE);
+            roomRepository.save(room);
+            log.info("[SC-126] Salle {} libérée suite à annulation réservation #{}",
+                    room.getRoomNumber(), bookingId);
+        }
+
+        auditService.log("BOOKING_CANCELLED", email,
+                "Réservation #" + bookingId + " annulée — salle " + room.getRoomNumber(),
+                AuditLog.SUCCESS);
+
+        return toResponse(booking);
+    }
+
+    // =========================================================================
     // SC-128 — Historique des réservations passées
     // =========================================================================
 

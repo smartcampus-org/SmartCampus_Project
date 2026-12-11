@@ -86,7 +86,7 @@ export const equipmentAPI = {
   remove:     (roomId, id)         => api.delete(`/rooms/${roomId}/equipments/${id}`),
 }
 
-// ── Sprint 3 — Réservations (SC-123 / SC-124 / SC-127 / SC-128) ─────────
+// ── Sprint 3 — Réservations (SC-123 / SC-124 / SC-126 / SC-127 / SC-128) ─
 export const bookingAPI = {
   /**
    * SC-124 — Mes réservations (passées et futures).
@@ -105,6 +105,12 @@ export const bookingAPI = {
    * @param {Object} data - { roomId, startTime, endTime, reason? }
    */
   create: (data) => api.post('/bookings', data),
+
+  /**
+   * SC-126 — Annuler une réservation future.
+   * @param {number} id - identifiant de la réservation
+   */
+  cancel: (id) => api.patch(`/bookings/${id}/cancel`),
 
   /**
    * SC-127 — Vérifier la disponibilité d'un créneau sans créer de réservation.

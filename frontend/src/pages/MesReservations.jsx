@@ -19,8 +19,7 @@ const PAGE_SIZE = 10
 
 function formatDateOnly(iso) {
   if (!iso) return '—'
-  const d = new Date(iso)
-  return d.toLocaleDateString('fr-FR', {
+  return new Date(iso).toLocaleDateString('fr-FR', {
     day: '2-digit', month: 'short', year: 'numeric',
   })
 }
@@ -29,20 +28,27 @@ function isPast(isoEnd) {
   return isoEnd && new Date(isoEnd) < new Date()
 }
 
+/** SC-126 — Annulable : créneau futur (startTime > now) ET statut pas ANNULEE */
+function isCancellable(booking) {
+  if (booking.status === 'ANNULEE') return false
+  return new Date(booking.startTime) > new Date()
+}
+
 // ── Composant principal ───────────────────────────────────────────────────────
 
 export default function MesReservations() {
 
-  // État local
-  const [bookings,    setBookings]    = useState([])
-  const [page,        setPage]        = useState(0)
-  const [totalPages,  setTotalPages]  = useState(0)
-  const [totalItems,  setTotalItems]  = useState(0)
-  const [status,      setStatus]      = useState('')
-  const [loading,     setLoading]     = useState(true)
-  const [error,       setError]       = useState(null)
+  const [bookings,     setBookings]     = useState([])
+  const [page,         setPage]         = useState(0)
+  const [totalPages,   setTotalPages]   = useState(0)
+  const [totalItems,   setTotalItems]   = useState(0)
+  const [status,       setStatus]       = useState('')
+  const [loading,      setLoading]      = useState(true)
+  const [error,        setError]        = useState(null)
+  // SC-126 — notification globale après annulation
+  const [notification, setNotification] = useState(null) // { type: 'success'|'error', message }
 
-  // ── Chargement des données ───────────────────────────────────────────────
+  // ── Chargement ──────────────────────────────────────────────────────────
 
   const loadBookings = useCallback(async (currentPage, currentStatus) => {
     setLoading(true)
@@ -75,12 +81,27 @@ export default function MesReservations() {
 
   const handleStatusChange = (newStatus) => {
     setStatus(newStatus)
-    setPage(0) // reset pagination quand on filtre
+    setPage(0)
   }
 
   const handlePageChange = (newPage) => {
     setPage(newPage)
     window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  /** SC-126 — appelé par BookingRow après confirmation de l'utilisateur */
+  const handleCancel = async (bookingId) => {
+    try {
+      await bookingAPI.cancel(bookingId)
+      setNotification({ type: 'success', message: '✅ Réservation annulée avec succès.' })
+      loadBookings(page, status)
+    } catch (err) {
+      setNotification({
+        type: 'error',
+        message: err.response?.data?.message || "Impossible d'annuler cette réservation.",
+      })
+    }
+    setTimeout(() => setNotification(null), 6000)
   }
 
   // ── Rendu ────────────────────────────────────────────────────────────────
@@ -125,11 +146,23 @@ export default function MesReservations() {
               <div style={{ fontSize: 28, fontWeight: 800 }}>{totalItems}</div>
               <div style={{ fontSize: 12, opacity: 0.9 }}>
                 réservation{totalItems !== 1 ? 's' : ''}
-                {status ? ` (${STATUS_OPTIONS.find(o => o.value === status)?.label?.replace(/^[^ ]+ /, '')})` : ' au total'}
+                {status
+                  ? ` (${STATUS_OPTIONS.find(o => o.value === status)?.label?.replace(/^[^ ]+ /, '')})`
+                  : ' au total'}
               </div>
             </div>
           )}
         </div>
+
+        {/* ── Notification SC-126 ──────────────────────────────────────────── */}
+        {notification && (
+          <div
+            className={`alert ${notification.type === 'success' ? 'alert-success' : 'alert-error'}`}
+            style={{ marginBottom: 20 }}
+          >
+            {notification.message}
+          </div>
+        )}
 
         {/* ── Filtre par statut ────────────────────────────────────────────── */}
         <div className="profile-card" style={{ marginBottom: 24, padding: '16px 24px' }}>
@@ -151,7 +184,7 @@ export default function MesReservations() {
                       ? '2px solid var(--primary)'
                       : '2px solid var(--gray-200)',
                     background: status === opt.value ? 'var(--primary-light)' : 'white',
-                    color: status === opt.value ? 'var(--primary)' : 'var(--gray-600)',
+                    color:      status === opt.value ? 'var(--primary)'       : 'var(--gray-600)',
                     cursor: 'pointer',
                     transition: 'all 0.15s',
                   }}
@@ -163,22 +196,18 @@ export default function MesReservations() {
           </div>
         </div>
 
-        {/* ── Contenu principal ───────────────────────────────────────────── */}
+        {/* ── Contenu ─────────────────────────────────────────────────────── */}
 
-        {/* État : chargement */}
         {loading && (
           <div style={{ textAlign: 'center', padding: '60px 0', color: 'var(--gray-400)' }}>
             <div className="spinner" style={{
-              borderTopColor: 'var(--primary)',
-              borderColor: 'var(--gray-200)',
-              width: 36, height: 36,
-              margin: '0 auto',
+              borderTopColor: 'var(--primary)', borderColor: 'var(--gray-200)',
+              width: 36, height: 36, margin: '0 auto',
             }} />
             <p style={{ marginTop: 16 }}>Chargement de vos réservations...</p>
           </div>
         )}
 
-        {/* État : erreur */}
         {!loading && error && (
           <div className="alert alert-error" style={{ marginBottom: 24 }}>
             {error}
@@ -191,14 +220,13 @@ export default function MesReservations() {
           </div>
         )}
 
-        {/* État : liste vide */}
         {!loading && !error && bookings.length === 0 && (
           <div className="profile-card" style={{ textAlign: 'center', padding: '56px 32px' }}>
             <div style={{ fontSize: 48, marginBottom: 16 }}>📭</div>
             <h3 style={{ color: 'var(--gray-700)', marginBottom: 8 }}>
               {status
                 ? `Aucune réservation avec le statut « ${STATUS_OPTIONS.find(o => o.value === status)?.label?.replace(/^[^ ]+ /, '')} »`
-                : 'Vous n\'avez aucune réservation'}
+                : "Vous n'avez aucune réservation"}
             </h3>
             <p style={{ color: 'var(--gray-500)', fontSize: 14 }}>
               {status
@@ -217,15 +245,14 @@ export default function MesReservations() {
           </div>
         )}
 
-        {/* État : liste remplie */}
         {!loading && !error && bookings.length > 0 && (
           <>
             <div className="profile-card" style={{ padding: 0, overflow: 'hidden', marginBottom: 24 }}>
 
-              {/* En-tête tableau */}
+              {/* En-tête tableau — 5 colonnes avec Actions */}
               <div style={{
                 display: 'grid',
-                gridTemplateColumns: '2fr 1.5fr 1.5fr 1fr',
+                gridTemplateColumns: '2fr 1.4fr 1.4fr 1fr 110px',
                 padding: '12px 24px',
                 background: 'var(--gray-100)',
                 borderBottom: '1px solid var(--gray-200)',
@@ -234,25 +261,25 @@ export default function MesReservations() {
                 color: 'var(--gray-500)',
                 textTransform: 'uppercase',
                 letterSpacing: 0.5,
-                gap: 16,
+                gap: 12,
               }}>
                 <span>Salle</span>
                 <span>Date de début</span>
                 <span>Date de fin</span>
                 <span>Statut</span>
+                <span>Actions</span>
               </div>
 
-              {/* Lignes */}
               {bookings.map((booking, index) => (
                 <BookingRow
                   key={booking.id}
                   booking={booking}
                   isLast={index === bookings.length - 1}
+                  onCancel={handleCancel}
                 />
               ))}
             </div>
 
-            {/* Pagination */}
             {totalPages > 1 && (
               <Pagination
                 page={page}
@@ -272,31 +299,40 @@ export default function MesReservations() {
 
 // ── Sous-composant : ligne de réservation ─────────────────────────────────────
 
-function BookingRow({ booking, isLast }) {
-  const past = isPast(booking.endTime)
+function BookingRow({ booking, isLast, onCancel }) {
+  const past        = isPast(booking.endTime)
+  const cancellable = isCancellable(booking)
+
+  const [confirming, setConfirming] = useState(false)
+  const [cancelling, setCancelling] = useState(false)
+
+  const handleCancelClick = () => setConfirming(true)
+  const handleAbort       = () => setConfirming(false)
+  const handleConfirm     = async () => {
+    setCancelling(true)
+    setConfirming(false)
+    await onCancel(booking.id)
+    setCancelling(false)
+  }
 
   return (
-    <div style={{
-      display: 'grid',
-      gridTemplateColumns: '2fr 1.5fr 1.5fr 1fr',
-      padding: '16px 24px',
-      borderBottom: isLast ? 'none' : '1px solid var(--gray-100)',
-      alignItems: 'center',
-      gap: 16,
-      background: past ? 'rgba(0,0,0,0.01)' : 'white',
-      transition: 'background 0.1s',
-    }}
-    onMouseOver={e => e.currentTarget.style.background = 'var(--gray-50)'}
-    onMouseOut={e => e.currentTarget.style.background = past ? 'rgba(0,0,0,0.01)' : 'white'}
+    <div
+      style={{
+        display: 'grid',
+        gridTemplateColumns: '2fr 1.4fr 1.4fr 1fr 110px',
+        padding: '14px 24px',
+        borderBottom: isLast ? 'none' : '1px solid var(--gray-100)',
+        alignItems: 'center',
+        gap: 12,
+        background: past ? 'rgba(0,0,0,0.01)' : 'white',
+        transition: 'background 0.1s',
+      }}
+      onMouseOver={e => e.currentTarget.style.background = 'var(--gray-50)'}
+      onMouseOut={e => e.currentTarget.style.background = past ? 'rgba(0,0,0,0.01)' : 'white'}
     >
       {/* Salle */}
       <div>
-        <div style={{
-          fontWeight: 600,
-          fontSize: 14,
-          color: past ? 'var(--gray-500)' : 'var(--gray-800)',
-          marginBottom: 2,
-        }}>
+        <div style={{ fontWeight: 600, fontSize: 14, color: past ? 'var(--gray-500)' : 'var(--gray-800)', marginBottom: 2 }}>
           {booking.roomName}
         </div>
         <div style={{ fontSize: 12, color: 'var(--gray-400)' }}>
@@ -304,14 +340,8 @@ function BookingRow({ booking, isLast }) {
         </div>
         {booking.reason && (
           <div style={{
-            fontSize: 11,
-            color: 'var(--gray-400)',
-            marginTop: 2,
-            fontStyle: 'italic',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            whiteSpace: 'nowrap',
-            maxWidth: 220,
+            fontSize: 11, color: 'var(--gray-400)', marginTop: 2, fontStyle: 'italic',
+            overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 220,
           }}>
             {booking.reason}
           </div>
@@ -339,10 +369,61 @@ function BookingRow({ booking, isLast }) {
       </div>
 
       {/* Statut */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
         <BookingStatusBadge status={booking.status} />
         {past && booking.status === 'CONFIRMEE' && (
           <span style={{ fontSize: 10, color: 'var(--gray-400)', fontStyle: 'italic' }}>passée</span>
+        )}
+      </div>
+
+      {/* Actions SC-126 */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+        {cancellable && !confirming && (
+          <button
+            onClick={handleCancelClick}
+            disabled={cancelling}
+            style={{
+              padding: '5px 10px',
+              fontSize: 12,
+              fontWeight: 600,
+              borderRadius: 6,
+              border: '1.5px solid #fca5a5',
+              background: '#fff1f1',
+              color: '#dc2626',
+              cursor: 'pointer',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {cancelling ? '...' : '✕ Annuler'}
+          </button>
+        )}
+
+        {confirming && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <span style={{ fontSize: 11, color: 'var(--gray-600)', fontWeight: 600 }}>Confirmer ?</span>
+            <div style={{ display: 'flex', gap: 4 }}>
+              <button
+                onClick={handleConfirm}
+                style={{
+                  padding: '4px 8px', fontSize: 11, fontWeight: 700,
+                  borderRadius: 5, border: 'none',
+                  background: '#dc2626', color: 'white', cursor: 'pointer',
+                }}
+              >
+                Oui
+              </button>
+              <button
+                onClick={handleAbort}
+                style={{
+                  padding: '4px 8px', fontSize: 11, fontWeight: 600,
+                  borderRadius: 5, border: '1px solid var(--gray-200)',
+                  background: 'white', color: 'var(--gray-600)', cursor: 'pointer',
+                }}
+              >
+                Non
+              </button>
+            </div>
+          </div>
         )}
       </div>
     </div>
