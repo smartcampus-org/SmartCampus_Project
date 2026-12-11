@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
-import { userAPI, authAPI } from '../services/api'
+import Navbar from '../components/Navbar'
+import { userAPI } from '../services/api'
 
 export default function Profile() {
   const navigate = useNavigate()
@@ -17,13 +18,6 @@ export default function Profile() {
       .catch(() => navigate('/login'))
       .finally(() => setLoading(false))
   }, [])
-
-  const handleLogout = async () => {
-    try { await authAPI.logout() } catch (_) {}
-    localStorage.removeItem('token')
-    localStorage.removeItem('user')
-    navigate('/login')
-  }
 
   const handlePasswordChange = async e => {
     e.preventDefault()
@@ -64,27 +58,7 @@ export default function Profile() {
 
   return (
     <div style={{ minHeight: '100vh', background: '#f0f4f8' }}>
-      {/* Navbar */}
-      <nav className="navbar">
-        <Link to="/" className="navbar-brand">
-          <span>🎓</span>
-          <span>Smart<span style={{ color: '#7c3aed' }}>Campus</span></span>
-        </Link>
-        <div className="navbar-actions">
-          <Link to="/dashboard">
-            <button className="btn btn-outline" style={{ width: 'auto', padding: '8px 16px', fontSize: 14 }}>
-              ← Dashboard
-            </button>
-          </Link>
-          <button
-            onClick={handleLogout}
-            className="btn btn-danger"
-            style={{ width: 'auto', padding: '8px 16px', fontSize: 14 }}
-          >
-            Déconnexion
-          </button>
-        </div>
-      </nav>
+      <Navbar />
 
       <div className="dashboard">
         <div className="dashboard-header">

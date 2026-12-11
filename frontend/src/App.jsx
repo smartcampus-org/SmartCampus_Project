@@ -1,89 +1,134 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
-import Home              from './pages/Home'
-import Login             from './pages/Login'
-import Register          from './pages/Register'
-import Profile           from './pages/Profile'
-import ForgotPassword    from './pages/ForgotPassword'
-import ResetPassword     from './pages/ResetPassword'
-import Dashboard         from './pages/Dashboard'
-import DashboardAdmin    from './pages/DashboardAdmin'
-import DashboardEtudiant from './pages/DashboardEtudiant'
-// SC-109 — Catalogue des salles
-import Rooms             from './pages/Rooms'
-import RoomDetail        from './pages/RoomDetail'
-// SC-110 — Gestion du catalogue (create / edit)
-import RoomForm          from './pages/RoomForm'
-// SC-111 — Gestion des équipements
-import RoomEquipments    from './pages/RoomEquipments'
-// SC-112 — Gestion des statuts et historique
-import RoomStatusHistory from './pages/RoomStatusHistory'
-// SC-113 — Export du catalogue
-import RoomsExport       from './pages/RoomsExport'
 
-// Protège les routes authentifiées
+// ── Auth ──────────────────────────────────────────────────
+import Home            from './pages/Home'
+import Login           from './pages/Login'
+import Register        from './pages/Register'
+import Profile         from './pages/Profile'
+import ForgotPassword  from './pages/ForgotPassword'
+import ResetPassword   from './pages/ResetPassword'
+
+// ── Dashboards ────────────────────────────────────────────
+import Dashboard           from './pages/Dashboard'
+import DashboardAdmin      from './pages/DashboardAdmin'
+import DashboardEtudiant   from './pages/DashboardEtudiant'
+import DashboardPersonnel  from './pages/DashboardPersonnel'
+import DashboardProfesseur from './pages/DashboardProfesseur'
+
+// ── Sprint 2 — Salles & Bâtiments ─────────────────────────
+import Rooms       from './pages/Rooms'
+import RoomDetail  from './pages/RoomDetail'
+import RoomManage  from './pages/RoomManage'
+import Buildings   from './pages/Buildings'
+import Equipements from './pages/Equipements'
+
+// ─────────────────────────────────────────────────────────
+// Guards
+// ─────────────────────────────────────────────────────────
+
+/** Redirige vers /login si aucun token n'est présent. */
 function PrivateRoute({ children }) {
   const token = localStorage.getItem('token')
   return token ? children : <Navigate to="/login" replace />
 }
 
-// Protège les routes par rôle
+/** Redirige vers /dashboard si le rôle ne correspond pas. */
 function RoleRoute({ role, children }) {
   const token = localStorage.getItem('token')
   if (!token) return <Navigate to="/login" replace />
-
   const user = (() => {
     try { return JSON.parse(localStorage.getItem('user')) } catch { return null }
   })()
-
-  // Si le rôle ne correspond pas → redirige vers le dashboard générique
   if (user?.role !== role) return <Navigate to="/dashboard" replace />
   return children
 }
+
+/**
+ * Protège les routes d'écriture (création / modification).
+ * Seuls ADMIN et PERSONNEL sont autorisés.
+ * Les autres rôles sont renvoyés vers la liste des salles.
+ */
+function AdminRoute({ children }) {
+  const token = localStorage.getItem('token')
+  if (!token) return <Navigate to="/login" replace />
+  const user = (() => {
+    try { return JSON.parse(localStorage.getItem('user')) } catch { return null }
+  })()
+  const allowed = user?.role === 'ADMIN' || user?.role === 'PERSONNEL'
+  return allowed ? children : <Navigate to="/rooms" replace />
+}
+
+// ─────────────────────────────────────────────────────────
+// Router
+// ─────────────────────────────────────────────────────────
 
 export default function App() {
   return (
     <BrowserRouter>
       <Routes>
-        {/* Pages publiques */}
+
+        {/* ── Pages publiques ───────────────────────────── */}
         <Route path="/"                element={<Home />} />
         <Route path="/login"           element={<Login />} />
         <Route path="/register"        element={<Register />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password"  element={<ResetPassword />} />
 
-        {/* Pages protégées (authentification requise) */}
-        <Route path="/profile"   element={<PrivateRoute><Profile /></PrivateRoute>} />
-        <Route path="/dashboard" element={<PrivateRoute><Dashboard /></PrivateRoute>} />
+        {/* ── Pages protégées (token requis) ────────────── */}
+        <Route path="/profile"
+          element={<PrivateRoute><Profile /></PrivateRoute>}
+        />
+        <Route path="/dashboard"
+          element={<PrivateRoute><Dashboard /></PrivateRoute>}
+        />
 
-        {/* Dashboards spécifiques par rôle */}
-        <Route
-          path="/dashboard/admin"
+        {/* ── Dashboards par rôle ───────────────────────── */}
+        <Route path="/dashboard/admin"
           element={<RoleRoute role="ADMIN"><DashboardAdmin /></RoleRoute>}
         />
-        <Route
-          path="/dashboard/etudiant"
+        <Route path="/dashboard/etudiant"
           element={<RoleRoute role="ETUDIANT"><DashboardEtudiant /></RoleRoute>}
         />
+        <Route path="/dashboard/personnel"
+          element={<RoleRoute role="PERSONNEL"><DashboardPersonnel /></RoleRoute>}
+        />
+        <Route path="/dashboard/professeur"
+          element={<RoleRoute role="PROFESSEUR"><DashboardProfesseur /></RoleRoute>}
+        />
 
-        {/* SC-109 — Catalogue des salles (tous les rôles authentifiés) */}
-        <Route path="/rooms"     element={<PrivateRoute><Rooms /></PrivateRoute>} />
-        <Route path="/rooms/:id" element={<PrivateRoute><RoomDetail /></PrivateRoute>} />
+        {/* ── Sprint 2 — Catalogue des salles ───────────── */}
+        {/* IMPORTANT : /rooms/new DOIT être avant /rooms/:id
+            sinon React Router capture "new" comme un id numérique */}
 
-        {/* SC-110 — Gestion catalogue : création et édition (ADMIN/PERSONNEL) */}
-        <Route path="/rooms/new"       element={<PrivateRoute><RoomForm /></PrivateRoute>} />
-        <Route path="/rooms/:id/edit"  element={<PrivateRoute><RoomForm /></PrivateRoute>} />
+        {/* Écriture : ADMIN et PERSONNEL uniquement */}
+        <Route path="/rooms/new"
+          element={<AdminRoute><RoomManage /></AdminRoute>}
+        />
+        <Route path="/rooms/:id/edit"
+          element={<AdminRoute><RoomManage /></AdminRoute>}
+        />
 
-        {/* SC-111 — Gestion des équipements d'une salle */}
-        <Route path="/rooms/:id/equipments" element={<PrivateRoute><RoomEquipments /></PrivateRoute>} />
+        {/* Lecture : tous les utilisateurs connectés */}
+        <Route path="/rooms"
+          element={<PrivateRoute><Rooms /></PrivateRoute>}
+        />
+        <Route path="/rooms/:id"
+          element={<PrivateRoute><RoomDetail /></PrivateRoute>}
+        />
 
-        {/* SC-112 — Historique des statuts d'une salle */}
-        <Route path="/rooms/:id/history" element={<PrivateRoute><RoomStatusHistory /></PrivateRoute>} />
+        {/* ── Sprint 2 — Bâtiments ──────────────────────── */}
+        <Route path="/buildings"
+          element={<PrivateRoute><Buildings /></PrivateRoute>}
+        />
 
-        {/* SC-113 — Page d'export du catalogue (ADMIN/PERSONNEL/PROFESSEUR) */}
-        <Route path="/rooms/export" element={<PrivateRoute><RoomsExport /></PrivateRoute>} />
+        {/* ── Équipements — PERSONNEL uniquement ───────── */}
+        <Route path="/equipements"
+          element={<RoleRoute role="PERSONNEL"><Equipements /></RoleRoute>}
+        />
 
-        {/* Fallback */}
+        {/* ── Fallback ──────────────────────────────────── */}
         <Route path="*" element={<Navigate to="/" replace />} />
+
       </Routes>
     </BrowserRouter>
   )

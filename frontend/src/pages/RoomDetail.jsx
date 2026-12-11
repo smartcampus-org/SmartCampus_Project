@@ -1,359 +1,324 @@
 import { useState, useEffect } from 'react'
-import { useParams, useNavigate, Link, useLocation } from 'react-router-dom'
+import { useParams, useNavigate, Link } from 'react-router-dom'
 import Navbar from '../components/Navbar'
-import StatusBadge from '../components/StatusBadge'
-import RoomTypeBadge from '../components/RoomTypeBadge'
-import ConfirmModal from '../components/ConfirmModal'
-import EquipmentList from '../components/EquipmentList'
-import StatusChangeModal from '../components/StatusChangeModal'
-import StatusHistory from '../components/StatusHistory'
-import { roomAPI } from '../services/api'
+import { roomAPI, equipmentAPI } from '../services/api'
 
-/**
- * SC-109 / SC-110 — Page de détail d'une salle.
- *
- * SC-109 : affichage complet (infos, équipements, historique)
- * SC-110 : actions de gestion (modifier, supprimer) pour ADMIN/PERSONNEL
- *
- * Règle SC-21 : salle FERMEE → 404 pour ETUDIANT (géré backend)
- */
+const STATUS_LABELS = {
+  DISPONIBLE:     { label: 'Disponible',    color: '#d1fae5', text: '#065f46' },
+  OCCUPEE:        { label: 'Occupée',       color: '#fef3c7', text: '#92400e' },
+  EN_MAINTENANCE: { label: 'Maintenance',   color: '#fee2e2', text: '#991b1b' },
+  DESACTIVEE:     { label: 'Désactivée',    color: '#f3f4f6', text: '#6b7280' },
+}
+
+const ALL_STATUSES = ['DISPONIBLE', 'OCCUPEE', 'EN_MAINTENANCE', 'DESACTIVEE']
+
 export default function RoomDetail() {
-  const { id }       = useParams()
-  const navigate     = useNavigate()
-  const location     = useLocation()
+  const { id } = useParams()
+  const navigate = useNavigate()
+  const user = (() => { try { return JSON.parse(localStorage.getItem('user')) } catch { return null } })()
+  const isAdmin = user?.role === 'ADMIN' || user?.role === 'PERSONNEL'
 
-  const user = (() => {
-    try { return JSON.parse(localStorage.getItem('user')) } catch { return null }
-  })()
-  const role      = user?.role ?? ''
-  const canMutate = ['ADMIN', 'PERSONNEL'].includes(role)
+  const [room,    setRoom]    = useState(null)
+  const [history, setHistory] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error,   setError]   = useState('')
 
-  const [room,          setRoom]          = useState(null)
-  const [loading,       setLoading]       = useState(true)
-  const [error,         setError]         = useState('')
-  const [deleteOpen,    setDeleteOpen]    = useState(false)
-  const [deleteLoading, setDeleteLoading] = useState(false)
-  const [deleteError,   setDeleteError]   = useState('')
-  // SC-111 — équipements gérés localement pour permettre la mise à jour inline
-  const [equipments, setEquipments] = useState([])
-  // SC-112 — changement de statut
-  const [statusModalOpen,    setStatusModalOpen]    = useState(false)
-  const [statusChangeLoading,setStatusChangeLoading]= useState(false)
-  const [statusChangeError,  setStatusChangeError]  = useState('')
-  const [historyKey,         setHistoryKey]         = useState(0)
+  // Changement de statut
+  const [showStatus, setShowStatus] = useState(false)
+  const [statusForm, setStatusForm] = useState({ newStatus: '', reason: '' })
+  const [statusMsg,  setStatusMsg]  = useState('')
 
-  // Message de succès transmis depuis RoomForm (après create/edit)
-  const successMsg = location.state?.success ?? ''
+  // Équipements
+  const [showEqForm,  setShowEqForm]  = useState(false)
+  const [eqForm,      setEqForm]      = useState({ name: '', type: '', quantity: 1, functional: true, notes: '' })
+  const [eqEditId,    setEqEditId]    = useState(null)
+  const [eqMsg,       setEqMsg]       = useState('')
 
-  useEffect(() => {
-    roomAPI.getById(id)
-      .then(res => {
-        setRoom(res.data)
-        setEquipments(res.data.equipments ?? [])
-      })
-      .catch(err => {
-        setError(err.response?.status === 404 ? '404' : (err.response?.data?.message || 'Impossible de charger la salle.'))
-      })
-      .finally(() => setLoading(false))
-  }, [id])
+  useEffect(() => { load() }, [id])
 
-  // --- Suppression ---
-  const handleDelete = async () => {
-    setDeleteLoading(true)
-    setDeleteError('')
+  const load = async () => {
+    setLoading(true)
+    setError('')
     try {
-      await roomAPI.delete(id)
-      navigate('/rooms', { state: { success: 'Salle supprimée avec succès.' } })
+      const [rRoom, rHist] = await Promise.all([
+        roomAPI.findById(id),
+        roomAPI.statusHistory(id, { page: 0, size: 10 })
+      ])
+      setRoom(rRoom.data)
+      setHistory(rHist.data.content)
     } catch (err) {
-      setDeleteError(err.response?.data?.message || 'Impossible de supprimer la salle.')
-      setDeleteLoading(false)
-      setDeleteOpen(false)
-    }
-  }
-
-  // --- SC-112 : changement de statut ---
-  const handleStatusChange = async ({ newStatus, reason }) => {
-    setStatusChangeLoading(true)
-    setStatusChangeError('')
-    try {
-      const res = await roomAPI.changeStatus(id, { newStatus, reason })
-      setRoom(prev => ({ ...prev, status: res.data.status }))
-      setStatusModalOpen(false)
-      setHistoryKey(k => k + 1)   // force le rechargement de StatusHistory
-    } catch (err) {
-      setStatusChangeError(err.response?.data?.message || 'Impossible de changer le statut.')
+      setError(err.response?.data?.message || 'Salle introuvable.')
     } finally {
-      setStatusChangeLoading(false)
+      setLoading(false)
     }
   }
 
-  // ── États de chargement / erreur ─────────────────────────────────────────
-
-  if (loading) {
-    return (
-      <div style={{ minHeight: '100vh', background: '#f0f4f8' }}>
-        <Navbar />
-        <div style={{ textAlign: 'center', padding: '80px 0', color: '#9ca3af' }}>
-          <div
-            className="spinner"
-            style={{ borderTopColor: '#2563eb', borderColor: '#e5e7eb', width: 40, height: 40, margin: '0 auto' }}
-            role="status"
-            aria-label="Chargement de la salle"
-          />
-          <p style={{ marginTop: 16 }}>Chargement de la salle…</p>
-        </div>
-      </div>
-    )
+  const handleStatusChange = async e => {
+    e.preventDefault()
+    setStatusMsg('')
+    try {
+      await roomAPI.changeStatus(id, statusForm)
+      setStatusMsg('Statut mis à jour avec succès.')
+      setShowStatus(false)
+      setStatusForm({ newStatus: '', reason: '' })
+      load()
+      setTimeout(() => setStatusMsg(''), 3000)
+    } catch (err) {
+      setStatusMsg('Erreur : ' + (err.response?.data?.message || 'impossible'))
+    }
   }
 
-  if (error === '404') {
-    return (
-      <div style={{ minHeight: '100vh', background: '#f0f4f8' }}>
-        <Navbar />
-        <div style={{ textAlign: 'center', padding: '80px 24px' }}>
-          <div style={{ fontSize: 64, marginBottom: 16 }}>🚪</div>
-          <h2 style={{ fontSize: 24, fontWeight: 700, color: '#1f2937', marginBottom: 8 }}>
-            Salle introuvable
-          </h2>
-          <p style={{ color: '#6b7280', fontSize: 15, marginBottom: 24 }}>
-            Cette salle n'existe pas ou vous n'avez pas les droits pour la consulter.
-          </p>
-          <button
-            className="btn btn-primary"
-            style={{ width: 'auto', padding: '12px 28px' }}
-            onClick={() => navigate('/rooms')}
-          >
-            ← Retour au catalogue
-          </button>
-        </div>
-      </div>
-    )
+  const handleEqSubmit = async e => {
+    e.preventDefault()
+    setEqMsg('')
+    try {
+      if (eqEditId) {
+        await equipmentAPI.update(id, eqEditId, eqForm)
+        setEqMsg('Équipement modifié.')
+      } else {
+        await equipmentAPI.create(id, eqForm)
+        setEqMsg('Équipement ajouté.')
+      }
+      setShowEqForm(false)
+      setEqEditId(null)
+      setEqForm({ name: '', type: '', quantity: 1, functional: true, notes: '' })
+      load()
+      setTimeout(() => setEqMsg(''), 3000)
+    } catch (err) {
+      setEqMsg('Erreur : ' + (err.response?.data?.message || 'impossible'))
+    }
   }
 
-  if (error) {
-    return (
-      <div style={{ minHeight: '100vh', background: '#f0f4f8' }}>
-        <Navbar />
-        <div className="dashboard" style={{ maxWidth: 800 }}>
-          <div className="alert alert-error" role="alert">⚠️ {error}</div>
-          <button
-            className="btn btn-outline"
-            style={{ width: 'auto', padding: '10px 24px' }}
-            onClick={() => navigate('/rooms')}
-          >
-            ← Retour au catalogue
-          </button>
-        </div>
-      </div>
-    )
+  const handleEqDelete = async (eqId, name) => {
+    if (!window.confirm(`Supprimer l'équipement « ${name} » ?`)) return
+    try {
+      await equipmentAPI.remove(id, eqId)
+      setEqMsg('Équipement supprimé.')
+      load()
+      setTimeout(() => setEqMsg(''), 3000)
+    } catch (err) {
+      setEqMsg('Erreur : ' + (err.response?.data?.message || 'impossible'))
+    }
   }
 
-  // ── Rendu principal ──────────────────────────────────────────────────────
+  const startEditEq = eq => {
+    setEqEditId(eq.id)
+    setEqForm({ name: eq.name, type: eq.type, quantity: eq.quantity, functional: eq.functional, notes: eq.notes || '' })
+    setShowEqForm(true)
+  }
+
+  if (loading) return (
+    <div style={{ minHeight: '100vh', background: '#f0f4f8' }}>
+      <Navbar />
+      <div style={{ textAlign: 'center', padding: 80 }}>
+        <div className="spinner" style={{ borderTopColor: 'var(--primary)', borderColor: 'var(--gray-200)', width: 36, height: 36 }} />
+      </div>
+    </div>
+  )
+
+  if (error) return (
+    <div style={{ minHeight: '100vh', background: '#f0f4f8' }}>
+      <Navbar />
+      <div className="dashboard">
+        <div className="alert alert-error">{error}</div>
+        <Link to="/rooms"><button className="btn btn-outline" style={{ width: 'auto', padding: '10px 20px' }}>← Retour</button></Link>
+      </div>
+    </div>
+  )
+
+  const st = STATUS_LABELS[room.status] || { label: room.status, color: '#f3f4f6', text: '#374151' }
 
   return (
     <div style={{ minHeight: '100vh', background: '#f0f4f8' }}>
       <Navbar />
+      <main className="dashboard" style={{ maxWidth: 900 }}>
 
-      {/* Modal de confirmation de suppression */}
-      <ConfirmModal
-        isOpen={deleteOpen}
-        title="Supprimer la salle"
-        message={
-          <>
-            Voulez-vous vraiment supprimer la salle <strong>{room.roomNumber}</strong> ?
-            <br /><br />
-            <span style={{ color: '#dc2626', fontSize: 13 }}>
-              ⚠️ Cette action est irréversible. Les équipements et l'historique associés seront également supprimés.
-            </span>
-          </>
-        }
-        confirmLabel="Supprimer"
-        danger
-        loading={deleteLoading}
-        onConfirm={handleDelete}
-        onCancel={() => setDeleteOpen(false)}
-      />
-
-      {/* SC-112 — Modal changement de statut */}
-      <StatusChangeModal
-        isOpen={statusModalOpen}
-        currentStatus={room.status}
-        roomNumber={room.roomNumber}
-        loading={statusChangeLoading}
-        onConfirm={handleStatusChange}
-        onCancel={() => { setStatusModalOpen(false); setStatusChangeError('') }}
-      />
-      <main className="dashboard" style={{ maxWidth: 860 }}>
-
-        {/* Fil d'Ariane */}
-        <nav aria-label="Fil d'Ariane" style={{ marginBottom: 20, fontSize: 14, color: '#6b7280' }}>
-          <Link to="/rooms" style={{ color: '#2563eb', textDecoration: 'none' }}>Salles</Link>
-          <span style={{ margin: '0 8px' }}>›</span>
-          <span style={{ color: '#1f2937', fontWeight: 500 }}>{room.roomNumber}</span>
-        </nav>
-
-        {/* Message de succès (après create/edit) */}
-        {successMsg && (
-          <div className="alert alert-success" role="status" style={{ marginBottom: 20 }}>
-            ✅ {successMsg}
-          </div>
-        )}
-
-        {/* Erreur de suppression */}
-        {deleteError && (
-          <div className="alert alert-error" role="alert" style={{ marginBottom: 20 }}>
-            ⚠️ {deleteError}
-          </div>
-        )}
-
-        {/* Erreur de changement de statut */}
-        {statusChangeError && (
-          <div className="alert alert-error" role="alert" style={{ marginBottom: 20 }}>
-            ⚠️ {statusChangeError}
-          </div>
-        )}
-
-        {/* ── Bannière ── */}
-        <div style={{
-          background: 'linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%)',
-          borderRadius: 12,
-          padding: '28px 32px',
-          marginBottom: 24,
-          color: 'white',
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'flex-start',
-          flexWrap: 'wrap',
-          gap: 16,
-        }}>
-          <div>
-            <div style={{ fontSize: 13, opacity: 0.8, marginBottom: 4, textTransform: 'uppercase', letterSpacing: 1 }}>
-              {room.building?.name} · Étage {room.floor}
-            </div>
-            <h1 style={{ fontSize: 28, fontWeight: 800, margin: '0 0 10px' }}>
-              {room.roomNumber}
-              {room.name && (
-                <span style={{ fontWeight: 400, fontSize: 20, marginLeft: 10, opacity: 0.85 }}>
-                  — {room.name}
-                </span>
-              )}
-            </h1>
-            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-              <StatusBadge status={room.status} size="lg" />
-              <RoomTypeBadge type={room.type} />
-            </div>
-          </div>
-
-          {/* Actions ADMIN/PERSONNEL */}
-          {canMutate && (
-            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-              <button
-                style={ghostBtn}
-                onClick={() => navigate(`/rooms/${room.id}/edit`)}
-                aria-label="Modifier la salle"
-              >
-                ✏️ Modifier
-              </button>
-              <button
-                style={ghostBtn}
-                onClick={() => { setStatusChangeError(''); setStatusModalOpen(true) }}
-                aria-label="Changer le statut de la salle"
-              >
-                🔄 Statut
-              </button>
-              <button
-                style={{ ...ghostBtn, background: 'rgba(239,68,68,0.2)', borderColor: 'rgba(239,68,68,0.5)' }}
-                onClick={() => setDeleteOpen(true)}
-                aria-label="Supprimer la salle"
-              >
-                🗑️ Supprimer
-              </button>
-            </div>
-          )}
+        {/* Navigation */}
+        <div style={{ marginBottom: 20 }}>
+          <Link to="/rooms" style={{ color: 'var(--primary)', fontSize: 14, textDecoration: 'none' }}>
+            ← Retour au catalogue
+          </Link>
         </div>
 
-        {/* ── Informations générales ── */}
-        <div className="profile-card" style={{ marginBottom: 24 }}>
-          <h2>📋 Informations générales</h2>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 20 }}>
-            <InfoItem label="Bâtiment"  value={room.building?.name}              icon="🏢" />
-            <InfoItem label="Étage"     value={`Étage ${room.floor}`}             icon="📍" />
-            <InfoItem label="Capacité"  value={`${room.capacity} places`}         icon="👥" />
-            <InfoItem label="Type"      value={<RoomTypeBadge type={room.type} />} icon="🏷️" />
-            <InfoItem label="Statut"    value={<StatusBadge status={room.status} />} icon="🔵" />
-            {room.building?.floors !== undefined && (
-              <InfoItem
-                label="Nb étages (bât.)"
-                value={`${room.building.floors} étage${room.building.floors > 1 ? 's' : ''}`}
-                icon="🏗️"
-              />
-            )}
-          </div>
-          {room.description && (
-            <div style={{ marginTop: 20, paddingTop: 16, borderTop: '1px solid #e5e7eb' }}>
-              <span style={{ fontSize: 12, fontWeight: 500, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                Description
-              </span>
-              <p style={{ marginTop: 6, color: '#374151', fontSize: 14, lineHeight: 1.6 }}>
-                {room.description}
+        {/* En-tête salle */}
+        <div className="profile-card" style={{ marginBottom: 20 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12 }}>
+            <div>
+              <h1 style={{ fontSize: 24, fontWeight: 700 }}>
+                {room.roomNumber} {room.name && `— ${room.name}`}
+              </h1>
+              <p style={{ color: 'var(--gray-400)', marginTop: 4 }}>
+                🏢 {room.building?.name} · Étage {room.floor} · {room.capacity} places
               </p>
             </div>
+            <span style={{ background: st.color, color: st.text, padding: '6px 16px', borderRadius: 20, fontWeight: 700, fontSize: 14 }}>
+              {st.label}
+            </span>
+          </div>
+
+          {room.description && (
+            <p style={{ marginTop: 16, color: 'var(--gray-600)', fontSize: 14, borderTop: '1px solid var(--gray-200)', paddingTop: 16 }}>
+              {room.description}
+            </p>
+          )}
+
+          {isAdmin && (
+            <div style={{ display: 'flex', gap: 10, marginTop: 20, flexWrap: 'wrap' }}>
+              <Link to={`/rooms/${id}/edit`}>
+                <button className="btn btn-outline" style={{ width: 'auto', padding: '9px 18px', fontSize: 14 }}>✏️ Modifier</button>
+              </Link>
+              <button
+                className="btn btn-outline"
+                style={{ width: 'auto', padding: '9px 18px', fontSize: 14 }}
+                onClick={() => setShowStatus(!showStatus)}
+              >
+                🔄 Changer le statut
+              </button>
+            </div>
+          )}
+
+          {/* Formulaire changement statut */}
+          {showStatus && (
+            <form onSubmit={handleStatusChange} style={{ marginTop: 16, padding: 16, background: 'var(--gray-100)', borderRadius: 8 }}>
+              <h4 style={{ marginBottom: 12, fontSize: 15 }}>Changer le statut</h4>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 12, marginBottom: 12 }}>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label>Nouveau statut</label>
+                  <select value={statusForm.newStatus} onChange={e => setStatusForm({ ...statusForm, newStatus: e.target.value })} required>
+                    <option value="">— Choisir —</option>
+                    {ALL_STATUSES.map(s => (
+                      <option key={s} value={s}>{STATUS_LABELS[s]?.label || s}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label>Raison (optionnel)</label>
+                  <input
+                    placeholder="ex: Travaux de rénovation"
+                    value={statusForm.reason}
+                    onChange={e => setStatusForm({ ...statusForm, reason: e.target.value })}
+                  />
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button type="submit" className="btn btn-primary" style={{ width: 'auto', padding: '9px 18px', fontSize: 14 }}>Confirmer</button>
+                <button type="button" className="btn btn-outline" style={{ width: 'auto', padding: '9px 18px', fontSize: 14 }} onClick={() => setShowStatus(false)}>Annuler</button>
+              </div>
+            </form>
+          )}
+          {statusMsg && <div className={`alert ${statusMsg.startsWith('Erreur') ? 'alert-error' : 'alert-success'}`} style={{ marginTop: 12, marginBottom: 0 }}>{statusMsg}</div>}
+        </div>
+
+        {/* Équipements */}
+        <div className="profile-card" style={{ marginBottom: 20 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, borderBottom: '1px solid var(--gray-200)', paddingBottom: 12 }}>
+            <h2 style={{ margin: 0, border: 'none', padding: 0 }}>🖥️ Équipements ({room.equipments?.length || 0})</h2>
+            {isAdmin && (
+              <button
+                className="btn btn-primary"
+                style={{ width: 'auto', padding: '7px 14px', fontSize: 13 }}
+                onClick={() => { setEqEditId(null); setEqForm({ name: '', type: '', quantity: 1, functional: true, notes: '' }); setShowEqForm(!showEqForm) }}
+              >
+                + Ajouter
+              </button>
+            )}
+          </div>
+
+          {eqMsg && <div className={`alert ${eqMsg.startsWith('Erreur') ? 'alert-error' : 'alert-success'}`} style={{ marginBottom: 12 }}>{eqMsg}</div>}
+
+          {/* Formulaire équipement */}
+          {showEqForm && (
+            <form onSubmit={handleEqSubmit} style={{ marginBottom: 16, padding: 16, background: 'var(--gray-100)', borderRadius: 8 }}>
+              <h4 style={{ marginBottom: 12, fontSize: 15 }}>{eqEditId ? 'Modifier l\'équipement' : 'Nouvel équipement'}</h4>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10, marginBottom: 10 }}>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label>Nom</label>
+                  <input placeholder="ex: Projecteur" value={eqForm.name} onChange={e => setEqForm({ ...eqForm, name: e.target.value })} required />
+                </div>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label>Catégorie</label>
+                  <input placeholder="MULTIMEDIA, MOBILIER..." value={eqForm.type} onChange={e => setEqForm({ ...eqForm, type: e.target.value })} required />
+                </div>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label>Quantité</label>
+                  <input type="number" min="1" value={eqForm.quantity} onChange={e => setEqForm({ ...eqForm, quantity: parseInt(e.target.value) })} required />
+                </div>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label>État</label>
+                  <select value={eqForm.functional} onChange={e => setEqForm({ ...eqForm, functional: e.target.value === 'true' })}>
+                    <option value="true">Fonctionnel</option>
+                    <option value="false">Hors service</option>
+                  </select>
+                </div>
+              </div>
+              <div className="form-group" style={{ marginBottom: 10 }}>
+                <label>Notes (optionnel)</label>
+                <input placeholder="Modèle, numéro de série..." value={eqForm.notes} onChange={e => setEqForm({ ...eqForm, notes: e.target.value })} />
+              </div>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button type="submit" className="btn btn-primary" style={{ width: 'auto', padding: '9px 18px', fontSize: 14 }}>{eqEditId ? 'Modifier' : 'Ajouter'}</button>
+                <button type="button" className="btn btn-outline" style={{ width: 'auto', padding: '9px 18px', fontSize: 14 }} onClick={() => { setShowEqForm(false); setEqEditId(null) }}>Annuler</button>
+              </div>
+            </form>
+          )}
+
+          {room.equipments?.length === 0 ? (
+            <p style={{ color: 'var(--gray-400)', fontSize: 14, textAlign: 'center', padding: '20px 0' }}>Aucun équipement enregistré.</p>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {room.equipments.map(eq => (
+                <div key={eq.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px', background: 'var(--gray-100)', borderRadius: 8 }}>
+                  <span style={{ fontSize: 20 }}>🖥️</span>
+                  <div style={{ flex: 1 }}>
+                    <span style={{ fontWeight: 600, fontSize: 14 }}>{eq.name}</span>
+                    <span style={{ fontSize: 12, color: 'var(--gray-400)', marginLeft: 8 }}>{eq.type}</span>
+                    {eq.notes && <span style={{ fontSize: 12, color: 'var(--gray-400)', marginLeft: 8 }}>· {eq.notes}</span>}
+                  </div>
+                  <span style={{ fontSize: 13, color: 'var(--gray-600)' }}>x{eq.quantity}</span>
+                  <span style={{ fontSize: 12, padding: '2px 10px', borderRadius: 20, background: eq.functional ? '#d1fae5' : '#fee2e2', color: eq.functional ? '#065f46' : '#991b1b', fontWeight: 600 }}>
+                    {eq.functional ? 'OK' : 'HS'}
+                  </span>
+                  {isAdmin && (
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <button onClick={() => startEditEq(eq)} className="btn btn-outline" style={{ width: 'auto', padding: '4px 10px', fontSize: 12 }}>✏️</button>
+                      <button onClick={() => handleEqDelete(eq.id, eq.name)} className="btn btn-danger" style={{ width: 'auto', padding: '4px 10px', fontSize: 12 }}>🗑️</button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
           )}
         </div>
 
-        {/* ── Équipements ── */}
-        <div className="profile-card" style={{ marginBottom: 24 }}>
-          <div style={{
-            display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-            marginBottom: 20, paddingBottom: 12, borderBottom: '1px solid #e5e7eb',
-          }}>
-            <h2 style={{ margin: 0, borderBottom: 'none', paddingBottom: 0 }}>
-              🖥️ Équipements
-              <span style={{ marginLeft: 8, fontSize: 13, fontWeight: 500, color: '#9ca3af' }}>
-                ({equipments.length})
-              </span>
-            </h2>
-            <Link
-              to={`/rooms/${room.id}/equipments`}
-              style={{ fontSize: 13, color: '#2563eb', textDecoration: 'none', fontWeight: 500 }}
-              aria-label="Voir la page complète des équipements"
-            >
-              Voir tout →
-            </Link>
-          </div>
-          {/* SC-111 — Liste interactive inline */}
-          <EquipmentList
-            roomId={room.id}
-            equipments={equipments}
-            canMutate={canMutate}
-            onUpdated={setEquipments}
-          />
-        </div>
-
-        {/* ── Historique des statuts ── */}
-        <div className="profile-card" style={{ marginBottom: 24 }}>
-          <div style={{
-            display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-            marginBottom: 12, paddingBottom: 12, borderBottom: '1px solid #e5e7eb',
-          }}>
-            <h2 style={{ margin: 0, borderBottom: 'none', paddingBottom: 0 }}>
-              📅 Historique des statuts
-            </h2>
-            <Link
-              to={`/rooms/${room.id}/history`}
-              style={{ fontSize: 13, color: '#2563eb', textDecoration: 'none', fontWeight: 500 }}
-            >
-              Voir tout →
-            </Link>
-          </div>
-          {/* SC-112 — Timeline compacte (3 dernières entrées) */}
-          <StatusHistory key={historyKey} roomId={room.id} compact={true} />
-        </div>
-
-        {/* ── Méta ── */}
-        <div style={{ display: 'flex', gap: 20, fontSize: 12, color: '#9ca3af', justifyContent: 'flex-end' }}>
-          <span>Créé le {formatDate(room.createdAt)}</span>
-          <span>Mis à jour le {formatDate(room.updatedAt)}</span>
+        {/* Historique des statuts */}
+        <div className="profile-card">
+          <h2>📋 Historique des statuts</h2>
+          {history.length === 0 ? (
+            <p style={{ color: 'var(--gray-400)', fontSize: 14 }}>Aucun changement enregistré.</p>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {history.map(h => {
+                const oldSt = STATUS_LABELS[h.oldStatus]
+                const newSt = STATUS_LABELS[h.newStatus]
+                return (
+                  <div key={h.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px', background: 'var(--gray-100)', borderRadius: 8, flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: 13, color: 'var(--gray-400)', minWidth: 140 }}>
+                      {new Date(h.changedAt).toLocaleString('fr-FR')}
+                    </span>
+                    {h.oldStatus && (
+                      <span style={{ background: oldSt?.color, color: oldSt?.text, padding: '2px 10px', borderRadius: 20, fontSize: 12, fontWeight: 600 }}>{oldSt?.label || h.oldStatus}</span>
+                    )}
+                    <span style={{ color: 'var(--gray-400)' }}>→</span>
+                    <span style={{ background: newSt?.color, color: newSt?.text, padding: '2px 10px', borderRadius: 20, fontSize: 12, fontWeight: 600 }}>{newSt?.label || h.newStatus}</span>
+                    <span style={{ fontSize: 13, color: 'var(--gray-600)', flex: 1 }}>
+                      par <strong>{h.changedBy}</strong>
+                      {h.reason && <span style={{ color: 'var(--gray-400)' }}> · {h.reason}</span>}
+                    </span>
+                  </div>
+                )
+              })}
+            </div>
+          )}
         </div>
 
       </main>
@@ -361,36 +326,3 @@ export default function RoomDetail() {
   )
 }
 
-// ── Styles ──────────────────────────────────────────────────────────────────
-
-const ghostBtn = {
-  padding: '9px 18px',
-  fontSize: 14,
-  fontWeight: 500,
-  cursor: 'pointer',
-  background: 'rgba(255,255,255,0.15)',
-  border: '1px solid rgba(255,255,255,0.4)',
-  borderRadius: 8,
-  color: 'white',
-  transition: 'background 0.15s',
-}
-
-// ── Sous-composants ──────────────────────────────────────────────────────────
-
-function InfoItem({ label, value, icon }) {
-  return (
-    <div>
-      <div style={{ fontSize: 11, fontWeight: 500, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: 4 }}>
-        {icon} {label}
-      </div>
-      <div style={{ fontSize: 15, fontWeight: 500, color: '#1f2937' }}>
-        {value ?? '—'}
-      </div>
-    </div>
-  )
-}
-
-function formatDate(dateStr) {
-  if (!dateStr) return '—'
-  return new Date(dateStr).toLocaleDateString('fr-FR', { day: '2-digit', month: 'long', year: 'numeric' })
-}

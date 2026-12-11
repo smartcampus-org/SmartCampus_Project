@@ -1,119 +1,122 @@
 import { useState, useEffect, useCallback } from 'react'
-import { useNavigate, useLocation, Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import Navbar from '../components/Navbar'
-import RoomCard from '../components/RoomCard'
-import RoomSearchFilters from '../components/RoomSearchFilters'
-import Pagination from '../components/Pagination'
-import ExportButton from '../components/ExportButton'
 import { roomAPI, buildingAPI } from '../services/api'
 
-/**
- * SC-109 — Page de consultation et de recherche des salles.
- *
- * Fonctionnalités :
- *  - Liste paginée de toutes les salles (GET /api/rooms)
- *  - Recherche multi-critères (GET /api/rooms/search)
- *  - Filtres : keyword, status, type, buildingId, minCapacity
- *  - Pagination avec affichage du total
- *  - Export CSV (GET /api/rooms/export) pour ADMIN/PERSONNEL/PROFESSEUR
- *  - États : chargement, erreur, résultats vides
- *  - Règle SC-21 : les salles FERMEE sont masquées automatiquement pour les étudiants
- *    (géré côté backend — transparent ici)
- */
+const STATUS_LABELS = {
+  DISPONIBLE:     { label: 'Disponible',    color: '#d1fae5', text: '#065f46' },
+  OCCUPEE:        { label: 'Occupée',       color: '#fef3c7', text: '#92400e' },
+  EN_MAINTENANCE: { label: 'Maintenance',   color: '#fee2e2', text: '#991b1b' },
+  DESACTIVEE:     { label: 'Désactivée',    color: '#f3f4f6', text: '#6b7280' },
+}
 
-const PAGE_SIZE = 12
-
-const INITIAL_FILTERS = {
-  keyword: '',
-  status: '',
-  type: '',
-  buildingId: '',
-  minCapacity: '',
+const TYPE_LABELS = {
+  AMPHITHEATRE:  'Amphithéâtre',
+  SALLE_TP:      'Salle TP',
+  SALLE_COURS:   'Salle de cours',
+  LABORATOIRE:   'Laboratoire',
+  SALLE_REUNION: 'Salle de réunion',
+  BUREAU:        'Bureau',
+  AUTRE:         'Autre',
 }
 
 export default function Rooms() {
   const navigate = useNavigate()
-  const location = useLocation()
+  const user = (() => { try { return JSON.parse(localStorage.getItem('user')) } catch { return null } })()
+  const isAdmin = user?.role === 'ADMIN' || user?.role === 'PERSONNEL'
 
-  // Message de succès (ex : après suppression depuis RoomDetail)
-  const successMsg = location.state?.success ?? ''
-
-  // Récupération du rôle depuis localStorage
-  const user = (() => {
-    try { return JSON.parse(localStorage.getItem('user')) } catch { return null }
-  })()
-  const role = user?.role ?? ''
-  const canExport = ['ADMIN', 'PERSONNEL', 'PROFESSEUR'].includes(role)
-  const canCreate = ['ADMIN', 'PERSONNEL'].includes(role)
-
-  // --- State ---
-  const [rooms,      setRooms]      = useState([])
-  const [buildings,  setBuildings]  = useState([])
-  const [filters,    setFilters]    = useState(INITIAL_FILTERS)
-  const [page,       setPage]       = useState(0)
+  const [rooms,     setRooms]     = useState([])
+  const [buildings, setBuildings] = useState([])
+  const [loading,   setLoading]   = useState(true)
+  const [error,     setError]     = useState('')
+  const [page,      setPage]      = useState(0)
   const [totalPages, setTotalPages] = useState(0)
-  const [totalItems, setTotalItems] = useState(0)
-  const [loading,    setLoading]    = useState(true)
-  const [error,      setError]      = useState('')
-  const [exportError, setExportError] = useState('')
+  const [totalElements, setTotalElements] = useState(0)
+  const [deleteMsg, setDeleteMsg] = useState('')
 
-  // --- Chargement des bâtiments (une seule fois) ---
+  const [filters, setFilters] = useState({
+    keyword: '', status: '', type: '', buildingId: '', minCapacity: ''
+  })
+  const [applied, setApplied] = useState({})
+
   useEffect(() => {
-    buildingAPI.getAll()
-      .then(res => setBuildings(res.data))
-      .catch(() => {}) // Non bloquant
+    buildingAPI.findAll()
+      .then(r => setBuildings(r.data))
+      .catch(() => {})
   }, [])
 
-  // --- Détermine si des filtres sont actifs ---
-  const hasActiveFilter = Object.values(filters).some(v => v !== '')
-
-  // --- Chargement des salles ---
-  const fetchRooms = useCallback(async (currentPage, currentFilters) => {
+  const fetchRooms = useCallback(async (currentFilters, currentPage) => {
     setLoading(true)
     setError('')
     try {
-      const params = { page: currentPage, size: PAGE_SIZE, sort: 'roomNumber,asc' }
-
-      // Ajout des filtres non vides
-      if (currentFilters.keyword)    params.keyword    = currentFilters.keyword
-      if (currentFilters.status)     params.status     = currentFilters.status
-      if (currentFilters.type)       params.type       = currentFilters.type
-      if (currentFilters.buildingId) params.buildingId = currentFilters.buildingId
-      if (currentFilters.minCapacity) params.minCapacity = currentFilters.minCapacity
-
-      // Utilise /search si au moins un filtre est actif, sinon /rooms
-      const res = hasActiveFilter || Object.values(currentFilters).some(v => v !== '')
-        ? await roomAPI.search(params)
-        : await roomAPI.getAll(params)
-
-      setRooms(res.data.content)
-      setTotalPages(res.data.totalPages)
-      setTotalItems(res.data.totalElements)
-    } catch (err) {
-      setError(err.response?.data?.message || 'Impossible de charger les salles. Vérifiez votre connexion.')
-      setRooms([])
+      const params = { page: currentPage, size: 9 }
+      const hasFilter = Object.values(currentFilters).some(v => v !== '')
+      if (hasFilter) {
+        if (currentFilters.keyword)    params.keyword     = currentFilters.keyword
+        if (currentFilters.status)     params.status      = currentFilters.status
+        if (currentFilters.type)       params.type        = currentFilters.type
+        if (currentFilters.buildingId) params.buildingId  = currentFilters.buildingId
+        if (currentFilters.minCapacity) params.minCapacity = currentFilters.minCapacity
+        const r = await roomAPI.search(params)
+        setRooms(r.data.content)
+        setTotalPages(r.data.totalPages)
+        setTotalElements(r.data.totalElements)
+      } else {
+        const r = await roomAPI.findAll(params)
+        setRooms(r.data.content)
+        setTotalPages(r.data.totalPages)
+        setTotalElements(r.data.totalElements)
+      }
+    } catch {
+      setError('Impossible de charger les salles.')
     } finally {
       setLoading(false)
     }
-  }, [hasActiveFilter])
+  }, [])
 
-  // Rechargement quand page ou filtres changent
   useEffect(() => {
-    fetchRooms(page, filters)
-  }, [page, filters, fetchRooms])
+    fetchRooms(applied, page)
+  }, [applied, page, fetchRooms])
 
-  // --- Gestion des filtres ---
-  const handleFilterChange = (name, value) => {
-    setFilters(prev => ({ ...prev, [name]: value }))
-    setPage(0) // Retour en page 1 à chaque changement de filtre
+  const handleSearch = e => {
+    e.preventDefault()
+    setPage(0)
+    setApplied({ ...filters })
   }
 
   const handleReset = () => {
-    setFilters(INITIAL_FILTERS)
+    setFilters({ keyword: '', status: '', type: '', buildingId: '', minCapacity: '' })
+    setApplied({})
     setPage(0)
   }
 
-  // --- Rendu ---
+  const handleDelete = async (id, name) => {
+    if (!window.confirm(`Supprimer la salle « ${name} » ?`)) return
+    try {
+      await roomAPI.remove(id)
+      setDeleteMsg('Salle supprimée avec succès.')
+      fetchRooms(applied, page)
+      setTimeout(() => setDeleteMsg(''), 3000)
+    } catch (err) {
+      setDeleteMsg('Erreur : ' + (err.response?.data?.message || 'suppression impossible'))
+      setTimeout(() => setDeleteMsg(''), 4000)
+    }
+  }
+
+  const handleExport = async () => {
+    try {
+      const r = await roomAPI.exportCsv()
+      const url = window.URL.createObjectURL(new Blob([r.data]))
+      const a = document.createElement('a')
+      a.href = url
+      a.download = 'smartcampus_rooms.csv'
+      a.click()
+      window.URL.revokeObjectURL(url)
+    } catch {
+      alert('Erreur lors de l\'export.')
+    }
+  }
+
   return (
     <div style={{ minHeight: '100vh', background: '#f0f4f8' }}>
       <Navbar />
@@ -121,188 +124,183 @@ export default function Rooms() {
       <main className="dashboard" style={{ maxWidth: 1100 }}>
 
         {/* En-tête */}
-        <div style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'flex-start',
-          marginBottom: 28,
-          flexWrap: 'wrap',
-          gap: 16,
-        }}>
-
-        {/* Message de succès (après suppression / création) */}
-        {successMsg && (
-          <div className="alert alert-success" role="status" style={{ marginBottom: 20, width: '100%' }}>
-            ✅ {successMsg}
-          </div>
-        )}
-
-        {/* SC-113 — Erreur d'export CSV */}
-        {exportError && (
-          <div className="alert alert-error" role="alert" style={{ marginBottom: 20, width: '100%' }}>
-            ⚠️ {exportError}
-            <button
-              onClick={() => setExportError('')}
-              style={{ marginLeft: 10, fontSize: 12, color: '#dc2626', background: 'none', border: 'none', cursor: 'pointer' }}
-              aria-label="Fermer l'alerte"
-            >✕</button>
-          </div>
-        )}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24, flexWrap: 'wrap', gap: 12 }}>
           <div>
-            <h1 style={{ fontSize: 26, fontWeight: 800, color: '#1f2937', margin: 0 }}>
-              🚪 Catalogue des salles
-            </h1>
-            <p style={{ color: '#6b7280', marginTop: 6, fontSize: 15 }}>
-              Consultez et recherchez les salles disponibles sur le campus
+            <h1 style={{ fontSize: 26, fontWeight: 700, color: 'var(--gray-800)' }}>🚪 Catalogue des salles</h1>
+            <p style={{ color: 'var(--gray-400)', fontSize: 14, marginTop: 4 }}>
+              {totalElements} salle{totalElements !== 1 ? 's' : ''} trouvée{totalElements !== 1 ? 's' : ''}
             </p>
           </div>
-
-          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-            {/* Bouton créer (ADMIN/PERSONNEL) */}
-            {canCreate && (
-              <button
-                className="btn btn-primary"
-                style={{ width: 'auto', padding: '10px 20px', fontSize: 14 }}
-                onClick={() => navigate('/rooms/new')}
-              >
+          <div style={{ display: 'flex', gap: 10 }}>
+            <button onClick={handleExport} className="btn btn-outline" style={{ width: 'auto', padding: '9px 18px', fontSize: 14 }}>
+              📥 Export CSV
+            </button>
+            {isAdmin && (
+              <button onClick={() => navigate('/rooms/new')} className="btn btn-primary" style={{ width: 'auto', padding: '9px 18px', fontSize: 14 }}>
                 + Nouvelle salle
               </button>
-            )}
-
-            {/* SC-113 — Export CSV via ExportButton + lien page dédiée */}
-            {canExport && (
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                <ExportButton
-                  onError={msg => setExportError(msg)}
-                  onSuccess={() => setExportError('')}
-                />
-                <Link
-                  to="/rooms/export"
-                  style={{ fontSize: 13, color: '#6b7280', textDecoration: 'none', whiteSpace: 'nowrap' }}
-                  title="Options d'export avancées"
-                >
-                  Options ↗
-                </Link>
-              </div>
             )}
           </div>
         </div>
 
+        {deleteMsg && (
+          <div className={`alert ${deleteMsg.startsWith('Erreur') ? 'alert-error' : 'alert-success'}`} style={{ marginBottom: 16 }}>
+            {deleteMsg}
+          </div>
+        )}
+
         {/* Filtres */}
-        <RoomSearchFilters
-          filters={filters}
-          buildings={buildings}
-          onChange={handleFilterChange}
-          onReset={handleReset}
-          loading={loading}
-        />
+        <div className="profile-card" style={{ padding: '20px 24px', marginBottom: 20 }}>
+          <form onSubmit={handleSearch}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12, marginBottom: 12 }}>
+              <div className="form-group" style={{ marginBottom: 0 }}>
+                <label>Recherche libre</label>
+                <input
+                  placeholder="Numéro, nom, bâtiment..."
+                  value={filters.keyword}
+                  onChange={e => setFilters({ ...filters, keyword: e.target.value })}
+                />
+              </div>
+              <div className="form-group" style={{ marginBottom: 0 }}>
+                <label>Statut</label>
+                <select value={filters.status} onChange={e => setFilters({ ...filters, status: e.target.value })}>
+                  <option value="">Tous</option>
+                  {Object.entries(STATUS_LABELS).map(([k, v]) => (
+                    <option key={k} value={k}>{v.label}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="form-group" style={{ marginBottom: 0 }}>
+                <label>Type</label>
+                <select value={filters.type} onChange={e => setFilters({ ...filters, type: e.target.value })}>
+                  <option value="">Tous</option>
+                  {Object.entries(TYPE_LABELS).map(([k, v]) => (
+                    <option key={k} value={k}>{v}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="form-group" style={{ marginBottom: 0 }}>
+                <label>Bâtiment</label>
+                <select value={filters.buildingId} onChange={e => setFilters({ ...filters, buildingId: e.target.value })}>
+                  <option value="">Tous</option>
+                  {buildings.map(b => (
+                    <option key={b.id} value={b.id}>{b.name}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="form-group" style={{ marginBottom: 0 }}>
+                <label>Capacité min.</label>
+                <input
+                  type="number" min="1" placeholder="ex: 30"
+                  value={filters.minCapacity}
+                  onChange={e => setFilters({ ...filters, minCapacity: e.target.value })}
+                />
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button type="submit" className="btn btn-primary" style={{ width: 'auto', padding: '9px 20px', fontSize: 14 }}>
+                🔍 Rechercher
+              </button>
+              <button type="button" onClick={handleReset} className="btn btn-outline" style={{ width: 'auto', padding: '9px 20px', fontSize: 14 }}>
+                Réinitialiser
+              </button>
+            </div>
+          </form>
+        </div>
 
-        {/* Résumé de la recherche */}
-        {!loading && !error && (
-          <div style={{ marginBottom: 16, display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span style={{ fontSize: 14, color: '#6b7280' }}>
-              {totalItems === 0
-                ? 'Aucune salle trouvée'
-                : `${totalItems} salle${totalItems > 1 ? 's' : ''} trouvée${totalItems > 1 ? 's' : ''}`
-              }
-            </span>
-            {hasActiveFilter && (
-              <span style={{
-                fontSize: 11, fontWeight: 600, padding: '2px 8px',
-                borderRadius: 10, background: '#dbeafe', color: '#1e40af',
-              }}>
-                Filtres actifs
-              </span>
-            )}
+        {/* Liste */}
+        {error && <div className="alert alert-error">{error}</div>}
+
+        {loading ? (
+          <div style={{ textAlign: 'center', padding: 60 }}>
+            <div className="spinner" style={{ borderTopColor: 'var(--primary)', borderColor: 'var(--gray-200)', width: 36, height: 36 }} />
+          </div>
+        ) : rooms.length === 0 ? (
+          <div className="profile-card" style={{ textAlign: 'center', padding: 48, color: 'var(--gray-400)' }}>
+            <div style={{ fontSize: 48, marginBottom: 12 }}>🔍</div>
+            <p>Aucune salle ne correspond à vos critères.</p>
+          </div>
+        ) : (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 16, marginBottom: 24 }}>
+            {rooms.map(room => {
+              const st = STATUS_LABELS[room.status] || { label: room.status, color: '#f3f4f6', text: '#374151' }
+              return (
+                <div key={room.id} className="profile-card" style={{ padding: 20, marginBottom: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                    <div>
+                      <h3 style={{ fontSize: 16, fontWeight: 700, color: 'var(--gray-800)' }}>
+                        {room.roomNumber} {room.name && `— ${room.name}`}
+                      </h3>
+                      <p style={{ fontSize: 13, color: 'var(--gray-400)', marginTop: 2 }}>
+                        🏢 {room.buildingName} · Étage {room.floor}
+                      </p>
+                    </div>
+                    <span style={{ background: st.color, color: st.text, padding: '3px 10px', borderRadius: 20, fontSize: 12, fontWeight: 600, whiteSpace: 'nowrap' }}>
+                      {st.label}
+                    </span>
+                  </div>
+
+                  <div style={{ display: 'flex', gap: 16, fontSize: 13, color: 'var(--gray-600)' }}>
+                    <span>👥 {room.capacity} places</span>
+                    <span>🏷️ {TYPE_LABELS[room.type] || room.type}</span>
+                    <span>🖥️ {room.equipmentCount} équip.</span>
+                  </div>
+
+                  <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
+                    <Link to={`/rooms/${room.id}`} style={{ flex: 1 }}>
+                      <button className="btn btn-outline" style={{ width: '100%', padding: '7px 12px', fontSize: 13 }}>
+                        Voir le détail
+                      </button>
+                    </Link>
+                    {isAdmin && (
+                      <>
+                        <Link to={`/rooms/${room.id}/edit`} style={{ flex: 1 }}>
+                          <button className="btn btn-outline" style={{ width: '100%', padding: '7px 12px', fontSize: 13 }}>
+                            ✏️ Modifier
+                          </button>
+                        </Link>
+                        <button
+                          onClick={() => handleDelete(room.id, room.roomNumber)}
+                          className="btn btn-danger"
+                          style={{ padding: '7px 12px', fontSize: 13, width: 'auto' }}
+                        >
+                          🗑️
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              )
+            })}
           </div>
         )}
 
-        {/* État : chargement */}
-        {loading && (
-          <div style={{ textAlign: 'center', padding: '60px 0', color: '#9ca3af' }}>
-            <div
-              className="spinner"
-              style={{ borderTopColor: '#2563eb', borderColor: '#e5e7eb', width: 40, height: 40, margin: '0 auto' }}
-              role="status"
-              aria-label="Chargement des salles"
-            />
-            <p style={{ marginTop: 16, fontSize: 15 }}>Chargement des salles…</p>
-          </div>
-        )}
-
-        {/* État : erreur */}
-        {!loading && error && (
-          <div className="alert alert-error" role="alert" style={{ marginBottom: 24 }}>
-            <span>⚠️ {error}</span>
+        {/* Pagination */}
+        {totalPages > 1 && (
+          <div style={{ display: 'flex', justifyContent: 'center', gap: 8, marginBottom: 32 }}>
             <button
-              onClick={() => fetchRooms(page, filters)}
-              style={{
-                marginLeft: 12, fontSize: 13, color: '#dc2626',
-                background: 'none', border: 'none', cursor: 'pointer',
-                textDecoration: 'underline',
-              }}
+              className="btn btn-outline"
+              style={{ width: 'auto', padding: '8px 16px', fontSize: 14 }}
+              disabled={page === 0}
+              onClick={() => setPage(p => p - 1)}
             >
-              Réessayer
+              ← Précédent
+            </button>
+            <span style={{ padding: '8px 16px', fontSize: 14, color: 'var(--gray-600)', alignSelf: 'center' }}>
+              Page {page + 1} / {totalPages}
+            </span>
+            <button
+              className="btn btn-outline"
+              style={{ width: 'auto', padding: '8px 16px', fontSize: 14 }}
+              disabled={page >= totalPages - 1}
+              onClick={() => setPage(p => p + 1)}
+            >
+              Suivant →
             </button>
           </div>
-        )}
-
-        {/* État : résultats vides */}
-        {!loading && !error && rooms.length === 0 && (
-          <div style={{
-            textAlign: 'center', padding: '60px 24px',
-            background: 'white', borderRadius: 12,
-            border: '1px solid #e5e7eb',
-          }}>
-            <div style={{ fontSize: 48, marginBottom: 16 }}>🔍</div>
-            <h3 style={{ fontSize: 18, fontWeight: 600, color: '#1f2937', marginBottom: 8 }}>
-              Aucune salle trouvée
-            </h3>
-            <p style={{ color: '#6b7280', fontSize: 14, marginBottom: 20 }}>
-              {hasActiveFilter
-                ? 'Aucune salle ne correspond à vos critères de recherche.'
-                : 'Aucune salle n\'est disponible pour le moment.'}
-            </p>
-            {hasActiveFilter && (
-              <button
-                className="btn btn-outline"
-                style={{ width: 'auto', padding: '10px 24px' }}
-                onClick={handleReset}
-              >
-                Réinitialiser les filtres
-              </button>
-            )}
-          </div>
-        )}
-
-        {/* Grille de salles */}
-        {!loading && !error && rooms.length > 0 && (
-          <>
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))',
-                gap: 16,
-              }}
-              role="list"
-              aria-label="Liste des salles"
-            >
-              {rooms.map(room => (
-                <RoomCard key={room.id} room={room} />
-              ))}
-            </div>
-
-            {/* Pagination */}
-            <Pagination
-              page={page}
-              totalPages={totalPages}
-              totalItems={totalItems}
-              pageSize={PAGE_SIZE}
-              onPageChange={setPage}
-            />
-          </>
         )}
       </main>
     </div>
   )
 }
+

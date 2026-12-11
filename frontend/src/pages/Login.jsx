@@ -44,14 +44,18 @@ export default function Login() {
       const res = await authAPI.login(form)
       localStorage.setItem('token', res.data.accessToken)
       localStorage.setItem('user', JSON.stringify({
-        id: res.data.userId,
-        email: res.data.email,
-        role: res.data.role
+        id:        res.data.userId,
+        email:     res.data.email,
+        role:      res.data.role,
+        firstName: res.data.firstName,
+        lastName:  res.data.lastName
       }))
       // Redirection selon le rôle
       const role = res.data.role
-      if (role === 'ADMIN')     navigate('/dashboard/admin')
+      if (role === 'ADMIN')         navigate('/dashboard/admin')
       else if (role === 'ETUDIANT') navigate('/dashboard/etudiant')
+      else if (role === 'PERSONNEL') navigate('/dashboard/personnel')
+      else if (role === 'PROFESSEUR') navigate('/dashboard/professeur')
       else navigate('/dashboard')
     } catch (err) {
       setError(parseLoginError(err))

@@ -30,7 +30,7 @@ Le travail porte sur la conception et l'implémentation du **module de gestion d
 **Énumérations :**
 
 - `RoomType` : `AMPHITHEATRE`, `SALLE_TP`, `SALLE_COURS`, `LABORATOIRE`, `SALLE_REUNION`, `BUREAU`, `AUTRE`
-- `RoomStatus` : `DISPONIBLE`, `OCCUPEE`, `EN_MAINTENANCE`, `FERMEE`
+- `RoomStatus` : `DISPONIBLE`, `OCCUPEE`, `EN_MAINTENANCE`, `DESACTIVEE`
 
 **Nouveaux repositories :**
 
@@ -260,7 +260,7 @@ src/main/java/com/smartcampus/smartcampus/
 ### 1. Démarrer l'application
 
 ```powershell
-cd c:\Users\hp\Desktop\smartcampus_devs\SmartCampus_Project
+cd c:\Users\hp\Desktop\smartcampus_devs\SmartCampus_Project\backend
 $env:DB_PASSWORD = "Aicha@2001"
 $env:JWT_SECRET  = "c21hcnRjYW1wdXMtc2VjcmV0LWtleS0zMmNoYXJzISE="
 .\mvnw spring-boot:run
@@ -296,6 +296,7 @@ Copier le `accessToken` → cliquer **Authorize** 🔒 → coller le token → *
 ## Lancer les tests
 
 ```powershell
+cd c:\Users\hp\Desktop\smartcampus_devs\SmartCampus_Project\backend
 .\mvnw test -Dspring.profiles.active=test
 ```
 
@@ -318,3 +319,80 @@ Toutes les dépendances étaient déjà présentes dans le `pom.xml` du Sprint 1
 | `h2` (scope test) | Base en mémoire pour les tests |
 | `spring-security-test` (scope test) | Support JWT dans les tests |
 | `lombok` | Réduction du code répétitif |
+
+---
+
+## Réorganisation de l'architecture du projet
+
+### Contexte
+
+Le projet avait initialement le code backend (`src/`, `pom.xml`, `Dockerfile`, `mvnw`) directement à la racine, au même niveau que le frontend. Cette organisation rendait la séparation des deux parties peu lisible.
+
+### Ce qui a été fait
+
+Tous les fichiers du backend ont été regroupés dans un sous-dossier `backend/` dédié, en miroir du dossier `frontend/` déjà existant.
+
+**Structure avant :**
+```
+SmartCampus_Project/
+├── frontend/
+├── src/                  ← sources Java à la racine
+├── pom.xml               ← à la racine
+├── Dockerfile            ← à la racine
+├── mvnw / mvnw.cmd       ← à la racine
+├── .mvn/                 ← à la racine
+└── docker-compose.yml
+```
+
+**Structure après :**
+```
+SmartCampus_Project/
+├── backend/              ← NOUVEAU
+│   ├── src/
+│   ├── pom.xml
+│   ├── Dockerfile
+│   ├── mvnw / mvnw.cmd
+│   └── .mvn/
+├── frontend/             ← inchangé
+└── docker-compose.yml
+```
+
+### Fichiers adaptés
+
+**`docker-compose.yml`**
+
+Le chemin de build de l'image Spring Boot a été mis à jour :
+```yaml
+# Avant
+build: .
+
+# Après
+build: ./backend
+```
+
+**`Jenkinsfile`**
+
+Toutes les commandes Maven sont maintenant exécutées dans le contexte du dossier `backend/` via `dir('backend') { ... }`, et les chemins vers les rapports de tests ont été préfixés :
+
+```groovy
+// Avant
+sh 'mvn clean compile -q'
+testResults: 'target/surefire-reports/*.xml'
+sh "docker build -t ${DOCKER_IMAGE}:${DOCKER_TAG} ."
+
+// Après
+dir('backend') { sh 'mvn clean compile -q' }
+testResults: 'backend/target/surefire-reports/*.xml'
+sh "docker build -t ${DOCKER_IMAGE}:${DOCKER_TAG} ./backend"
+```
+
+### Impact sur le développement
+
+| Action | Ancienne commande | Nouvelle commande |
+|---|---|---|
+| Démarrer le backend | `.\mvnw spring-boot:run` (racine) | `cd backend ; .\mvnw spring-boot:run` |
+| Lancer les tests | `.\mvnw test` (racine) | `cd backend ; .\mvnw test` |
+| Build Docker seul | `docker build .` (racine) | `docker build ./backend` |
+| Docker Compose | `docker-compose up -d` (racine) | inchangé — reste à la racine |
+
+> Les URLs des endpoints REST, la configuration `application.properties`, et le code Java sont **inchangés**.

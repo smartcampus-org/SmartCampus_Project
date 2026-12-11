@@ -46,35 +46,44 @@ export const etudiantAPI = {
   test: () => api.get('/etudiant/test'),
 }
 
-// SC-109 — API Bâtiments
-export const buildingAPI = {
-  getAll: () => api.get('/buildings'),
-  getById: (id) => api.get(`/buildings/${id}`),
-  create: (data) => api.post('/buildings', data),
-  update: (id, data) => api.put(`/buildings/${id}`, data),
-  delete: (id) => api.delete(`/buildings/${id}`),
+export const personnelAPI = {
+  test: () => api.get('/personnel/test'),
 }
 
-// SC-109 — API Salles
+export const professeurAPI = {
+  test: () => api.get('/professeur/test'),
+}
+
+// ── Sprint 2 — Salles ──────────────────────────────────────
 export const roomAPI = {
-  getAll: (params) => api.get('/rooms', { params }),
-  getById: (id) => api.get(`/rooms/${id}`),
-  search: (params) => api.get('/rooms/search', { params }),
-  create: (data) => api.post('/rooms', data),
-  update: (id, data) => api.put(`/rooms/${id}`, data),
-  delete: (id) => api.delete(`/rooms/${id}`),
-  changeStatus: (id, data) => api.patch(`/rooms/${id}/status`, data),
-  getStatusHistory: (id, params) => api.get(`/rooms/${id}/status-history`, { params }),
-  exportCsv: () => api.get('/rooms/export', { responseType: 'blob' }),
+  findAll:        (params) => api.get('/rooms', { params }),
+  search:         (params) => api.get('/rooms/search', { params }),
+  findById:       (id)     => api.get(`/rooms/${id}`),
+  findAvailable:  ()       => api.get('/rooms/available'),
+  getStats:       ()       => api.get('/rooms/stats'),
+  create:         (data)   => api.post('/rooms', data),
+  update:         (id, data) => api.put(`/rooms/${id}`, data),
+  remove:         (id)     => api.delete(`/rooms/${id}`),
+  changeStatus:   (id, data) => api.patch(`/rooms/${id}/status`, data),
+  statusHistory:  (id, params) => api.get(`/rooms/${id}/status-history`, { params }),
+  exportCsv:      ()       => api.get('/rooms/export', { responseType: 'blob' }),
 }
 
-// SC-109 — API Équipements
+// ── Sprint 2 — Bâtiments ──────────────────────────────────
+export const buildingAPI = {
+  findAll:  ()         => api.get('/buildings'),
+  findById: (id)       => api.get(`/buildings/${id}`),
+  create:   (data)     => api.post('/buildings', data),
+  update:   (id, data) => api.put(`/buildings/${id}`, data),
+  remove:   (id)       => api.delete(`/buildings/${id}`),
+}
+
+// ── Sprint 2 — Équipements ────────────────────────────────
 export const equipmentAPI = {
-  findByRoom: (roomId) => api.get(`/rooms/${roomId}/equipments`),
-  getById: (roomId, id) => api.get(`/rooms/${roomId}/equipments/${id}`),
-  create: (roomId, data) => api.post(`/rooms/${roomId}/equipments`, data),
-  update: (roomId, id, data) => api.put(`/rooms/${roomId}/equipments/${id}`, data),
-  delete: (roomId, id) => api.delete(`/rooms/${roomId}/equipments/${id}`),
+  findByRoom: (roomId)             => api.get(`/rooms/${roomId}/equipments`),
+  create:     (roomId, data)       => api.post(`/rooms/${roomId}/equipments`, data),
+  update:     (roomId, id, data)   => api.put(`/rooms/${roomId}/equipments/${id}`, data),
+  remove:     (roomId, id)         => api.delete(`/rooms/${roomId}/equipments/${id}`),
 }
 
 export default api

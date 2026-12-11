@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
-import { authAPI, adminAPI, etudiantAPI } from '../services/api'
+import { authAPI, adminAPI, etudiantAPI, personnelAPI, professeurAPI } from '../services/api'
 
 export default function Dashboard() {
   const navigate = useNavigate()
@@ -20,8 +20,11 @@ export default function Dashboard() {
     setTestError('')
     try {
       let res
-      if (user.role === 'ADMIN')    res = await adminAPI.test()
-      else                          res = await etudiantAPI.test()
+      if (user.role === 'ADMIN')           res = await adminAPI.test()
+      else if (user.role === 'ETUDIANT')   res = await etudiantAPI.test()
+      else if (user.role === 'PERSONNEL')  res = await personnelAPI.test()
+      else if (user.role === 'PROFESSEUR') res = await professeurAPI.test()
+      else                                 res = await etudiantAPI.test()
       setTestResult(res.data)
     } catch (err) {
       setTestError(err.response?.data?.message || 'Accès refusé (403)')
