@@ -26,7 +26,8 @@ const AGENDA = [
 ]
 
 export default function DashboardEtudiant() {
-  const navigate = useNavigate()  const [profile, setProfile]  = useState(null)
+  const navigate = useNavigate()  
+  const [profile, setProfile]  = useState(null)
   const [apiMsg,  setApiMsg]   = useState('')
   const [loading, setLoading]  = useState(true)
 
