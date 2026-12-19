@@ -4,6 +4,9 @@ package com.smartcampus.smartcampus.config;
 import com.smartcampus.smartcampus.entity.*;
 import com.smartcampus.smartcampus.repository.*;
 
+import com.smartcampus.smartcampus.service.MainAdminService;
+
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -21,7 +24,9 @@ public class DataInitializer {
             PasswordEncoder passwordEncoder,
             BuildingRepository buildingRepository,
             RoomRepository roomRepository,
-            BookingRepository bookingRepository
+            BookingRepository bookingRepository,
+            MainAdminService mainAdminService,
+            @Value("${app.demo-data.enabled:true}") boolean demoDataEnabled
     ) {
 
         return args -> {
@@ -31,6 +36,15 @@ public class DataInitializer {
             createRoleIfNotExists(roleRepository, "PROFESSEUR");
             createRoleIfNotExists(roleRepository, "PERSONNEL");
             createRoleIfNotExists(roleRepository, "ADMIN");
+
+            // Sprint 5 — D6 : compte Administrateur principal (APP_ADMIN_EMAIL / APP_ADMIN_PASSWORD)
+            mainAdminService.ensureMainAdmin();
+
+            // D1 — OCCUPEE n'est plus enregistré (migration, utile aussi en production)
+            migrateStoredOccupiedRooms(roomRepository);
+
+            // Sprint 5 — En production (APP_DEMO_DATA=false) : ni comptes de test, ni données de démonstration
+            if (!demoDataEnabled) return;
 
             // Création des comptes de test
             createAdminIfNotExists(userRepository, roleRepository, passwordEncoder);
@@ -179,6 +193,13 @@ public class DataInitializer {
         // Salles du Bâtiment B
         createRoom(roomRepository, "B101", "Salle de réunion", batB, 0, 20, RoomType.SALLE_REUNION, RoomStatus.DISPONIBLE);
         createRoom(roomRepository, "B201", "Salle de cours 2", batB, 1, 35, RoomType.SALLE_COURS,   RoomStatus.DISPONIBLE);
+    }
+
+    private void migrateStoredOccupiedRooms(RoomRepository roomRepository) {
+        for (Room room : roomRepository.findByStatus(RoomStatus.OCCUPEE)) {
+            room.setStatus(RoomStatus.DISPONIBLE);
+            roomRepository.save(room);
+        }
     }
 
     private void createRoom(

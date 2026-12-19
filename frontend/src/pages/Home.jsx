@@ -13,7 +13,7 @@ export default function Home() {
   return (
     <div style={{
       minHeight: '100vh',
-      background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+      background: 'transparent',
       display: 'flex',
       flexDirection: 'column'
     }}>
@@ -47,21 +47,6 @@ export default function Home() {
           >
             Connexion
           </button>
-          <button
-            onClick={() => navigate('/register')}
-            style={{
-              padding: '8px 20px',
-              background: 'white',
-              border: 'none',
-              borderRadius: 8,
-              color: '#7c3aed',
-              fontWeight: 600,
-              cursor: 'pointer',
-              fontSize: 14
-            }}
-          >
-            S'inscrire
-          </button>
         </div>
       </nav>
 
@@ -89,7 +74,7 @@ export default function Home() {
           lineHeight: 1.2
         }}>
           Bienvenue sur<br />
-          <span style={{ color: '#fbbf24' }}>SmartCampus</span>
+          <span style={{ color: '#FCD34D' }}>SmartCampus</span>
         </h1>
 
         <p style={{
@@ -109,38 +94,19 @@ export default function Home() {
             onClick={() => navigate('/login')}
             style={{
               padding: '14px 36px',
-              background: 'white',
+              background: 'var(--accent)', boxShadow: 'var(--glow)',
               border: 'none',
               borderRadius: 12,
-              color: '#7c3aed',
+              color: 'var(--accent-ink)',
               fontWeight: 700,
               fontSize: 16,
               cursor: 'pointer',
-              boxShadow: '0 4px 15px rgba(0,0,0,0.2)',
               transition: 'transform 0.2s'
             }}
             onMouseOver={e => e.target.style.transform = 'translateY(-2px)'}
             onMouseOut={e => e.target.style.transform = 'translateY(0)'}
           >
             Se connecter →
-          </button>
-          <button
-            onClick={() => navigate('/register')}
-            style={{
-              padding: '14px 36px',
-              background: 'rgba(255,255,255,0.15)',
-              border: '2px solid rgba(255,255,255,0.5)',
-              borderRadius: 12,
-              color: 'white',
-              fontWeight: 700,
-              fontSize: 16,
-              cursor: 'pointer',
-              transition: 'transform 0.2s'
-            }}
-            onMouseOver={e => e.target.style.transform = 'translateY(-2px)'}
-            onMouseOut={e => e.target.style.transform = 'translateY(0)'}
-          >
-            Créer un compte
           </button>
         </div>
 
@@ -155,8 +121,8 @@ export default function Home() {
         }}>
           {[
             { icon: '🔐', title: 'Sécurisé', desc: 'Authentification JWT & BCrypt' },
-            { icon: '👥', title: 'Multi-rôles', desc: 'Étudiant, Personnel, Admin' },
-            { icon: '📧', title: 'Institutionnel', desc: 'E-mail @smartcampus.ma' }
+            { icon: '👥', title: 'Multi-rôles', desc: 'Étudiant, Professeur, Personnel, Admin' },
+            { icon: '📧', title: 'Institutionnel', desc: 'Comptes créés par l\'administration' }
           ].map((f, i) => (
             <div key={i} style={{
               background: 'rgba(255,255,255,0.1)',

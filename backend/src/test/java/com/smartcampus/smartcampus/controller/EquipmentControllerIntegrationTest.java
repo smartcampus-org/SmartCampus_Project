@@ -47,8 +47,9 @@ class EquipmentControllerIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        Role adminRole = roleRepository.findByName("ADMIN").orElseGet(() -> {
-            Role r = new Role(); r.setName("ADMIN"); return roleRepository.save(r);
+        // D7 — le catalogue est géré par le PERSONNEL (plus par l'Administrateur)
+        Role adminRole = roleRepository.findByName("PERSONNEL").orElseGet(() -> {
+            Role r = new Role(); r.setName("PERSONNEL"); return roleRepository.save(r);
         });
 
         User admin = userRepository.findByEmail("eq.admin@smartcampus.ma").orElseGet(() -> {

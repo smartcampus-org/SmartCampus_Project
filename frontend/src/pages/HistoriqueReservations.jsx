@@ -109,14 +109,14 @@ export default function HistoriqueReservations() {
   // ── Rendu ──────────────────────────────────────────────────────────────────
 
   return (
-    <div style={{ minHeight: '100vh', background: '#f0f4f8' }}>
+    <div style={{ minHeight: '100vh', background: 'rgba(56,189,248,.16)' }}>
       <Navbar />
 
       <main className="dashboard">
 
         {/* ── En-tête ──────────────────────────────────────────────────────── */}
         <div style={{
-          background: 'linear-gradient(135deg, #7c3aed 0%, #4f46e5 100%)',
+          background: 'linear-gradient(135deg, rgba(56,189,248,.26) 0%, rgba(167,139,250,.14) 100%)',
           borderRadius: 'var(--radius)',
           padding: '28px 32px',
           marginBottom: 28,

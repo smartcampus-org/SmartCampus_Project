@@ -9,6 +9,7 @@ import com.smartcampus.smartcampus.entity.RoomStatus;
 import com.smartcampus.smartcampus.entity.RoomType;
 import com.smartcampus.smartcampus.exception.EquipmentNotFoundException;
 import com.smartcampus.smartcampus.repository.EquipmentRepository;
+import com.smartcampus.smartcampus.repository.ProblemReportRepository;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -37,6 +38,7 @@ class EquipmentServiceTest {
 
     @Mock private EquipmentRepository equipmentRepository;
     @Mock private RoomService         roomService;
+    @Mock private ProblemReportRepository reportRepository;
 
     @InjectMocks
     private EquipmentService equipmentService;
@@ -139,8 +141,11 @@ class EquipmentServiceTest {
     @Test
     @DisplayName("update : équipement appartenant à une autre salle → EquipmentNotFoundException")
     void update_wrongRoom_throwsException() {
-        equipment.getRoom().setId(99L); // l'équipement appartient à la salle 99, pas 1
-        room.setId(1L);
+        // L'équipement appartient à une autre salle (99), pas à la salle 1 demandée.
+        // (Avant : on changeait l'id de l'objet salle partagé, donc les deux ids restaient égaux.)
+        Room otherRoom = new Room();
+        otherRoom.setId(99L);
+        equipment.setRoom(otherRoom);
 
         when(equipmentRepository.findById(10L)).thenReturn(Optional.of(equipment));
 
@@ -161,6 +166,7 @@ class EquipmentServiceTest {
 
         equipmentService.delete(1L, 10L);
 
+        verify(reportRepository).detachEquipment(10L);
         verify(equipmentRepository).deleteById(10L);
     }
 

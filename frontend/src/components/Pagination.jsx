@@ -25,9 +25,9 @@ export default function Pagination({ page, totalPages: totalPagesProp, totalItem
   const btnStyle = (active, disabled) => ({
     padding: '7px 13px',
     borderRadius: 8,
-    border: `1.5px solid ${active ? '#2563eb' : '#e5e7eb'}`,
-    background: active ? '#2563eb' : 'white',
-    color: active ? 'white' : disabled ? '#d1d5db' : '#374151',
+    border: `1.5px solid ${active ? '#7DD3FC' : 'rgba(255,255,255,.14)'}`,
+    background: active ? '#0369A1' : 'rgba(255,255,255,.07)',
+    color: active ? 'white' : disabled ? '#d1d5db' : '#7DD3FC',
     fontWeight: active ? 700 : 500,
     fontSize: 14,
     cursor: disabled ? 'not-allowed' : 'pointer',
@@ -41,7 +41,7 @@ export default function Pagination({ page, totalPages: totalPagesProp, totalItem
       role="navigation"
       aria-label="Pagination"
     >
-      <span style={{ fontSize: 13, color: '#6b7280' }}>
+      <span style={{ fontSize: 13, color: '#AAB5C8' }}>
         {totalItems === 0 ? 'Aucun résultat' : `${from}–${to} sur ${totalItems} salle${totalItems > 1 ? 's' : ''}`}
       </span>
 

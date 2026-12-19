@@ -35,14 +35,14 @@ export default function ConfirmModal({
       style={{
         position: 'fixed', inset: 0, zIndex: 1000,
         display: 'flex', alignItems: 'center', justifyContent: 'center',
-        background: 'rgba(0,0,0,0.45)',
+        background: 'rgba(4,8,20,0.65)', backdropFilter: 'blur(4px)',
         padding: 24,
       }}
       onClick={e => { if (e.target === e.currentTarget) onCancel() }}
     >
       {/* Boîte */}
       <div style={{
-        background: 'white',
+        background: 'var(--glass-strong)', backdropFilter: 'var(--blur)', border: '1px solid var(--glass-border)',
         borderRadius: 14,
         padding: '32px 28px',
         maxWidth: 440,
@@ -52,7 +52,7 @@ export default function ConfirmModal({
         {/* Icône danger */}
         <div style={{
           width: 52, height: 52, borderRadius: '50%',
-          background: danger ? '#fee2e2' : '#dbeafe',
+          background: danger ? 'rgba(248,113,113,.16)' : 'rgba(56,189,248,.16)',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           fontSize: 24, marginBottom: 16,
         }}>
@@ -61,12 +61,12 @@ export default function ConfirmModal({
 
         <h2
           id="confirm-modal-title"
-          style={{ fontSize: 18, fontWeight: 700, color: '#1f2937', marginBottom: 10 }}
+          style={{ fontSize: 18, fontWeight: 700, color: '#7DD3FC', marginBottom: 10 }}
         >
           {title}
         </h2>
 
-        <p style={{ fontSize: 14, color: '#6b7280', lineHeight: 1.6, marginBottom: 24 }}>
+        <p style={{ fontSize: 14, color: '#AAB5C8', lineHeight: 1.6, marginBottom: 24 }}>
           {message}
         </p>
 

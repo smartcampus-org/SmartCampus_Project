@@ -99,13 +99,13 @@ export default function EquipmentForm({ initial = null, loading = false, serverE
 
   return (
     <div style={{
-      background: '#f8fafc',
-      border: '1.5px solid #e2e8f0',
+      background: 'rgba(56,189,248,.16)',
+      border: '1.5px solid rgba(56,189,248,.35)',
       borderRadius: 12,
       padding: '24px',
       marginBottom: 16,
     }}>
-      <h3 style={{ fontSize: 16, fontWeight: 700, color: '#1f2937', marginBottom: 20 }}>
+      <h3 style={{ fontSize: 16, fontWeight: 700, color: '#7DD3FC', marginBottom: 20 }}>
         {isEdit ? '✏️ Modifier l\'équipement' : '➕ Ajouter un équipement'}
       </h3>
 
@@ -187,10 +187,10 @@ export default function EquipmentForm({ initial = null, loading = false, serverE
             <div style={{
               display: 'flex', alignItems: 'center', gap: 10,
               padding: '10px 14px',
-              border: '1.5px solid #e5e7eb',
+              border: '1.5px solid rgba(255,255,255,.14)',
               borderRadius: 8,
               cursor: 'pointer',
-              background: form.functional ? '#f0fdf4' : '#fef2f2',
+              background: form.functional ? 'rgba(74,222,128,.16)' : 'rgba(248,113,113,.16)',
               transition: 'background 0.15s',
             }}
               onClick={() => setForm(prev => ({ ...prev, functional: !prev.functional }))}
@@ -209,7 +209,7 @@ export default function EquipmentForm({ initial = null, loading = false, serverE
               />
               <span style={{
                 fontSize: 13, fontWeight: 600,
-                color: form.functional ? '#065f46' : '#991b1b',
+                color: form.functional ? '#86EFAC' : '#FCA5A5',
               }}>
                 {form.functional ? '✓ Fonctionnel' : '✗ Hors service'}
               </span>

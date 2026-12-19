@@ -55,6 +55,25 @@ public class User {
     @Column(name = "locked_until")
     private LocalDateTime lockedUntil;
 
+    /** Sprint 4 — ADMIN — Dernière connexion réussie (fiche utilisateur). */
+    @Column(name = "last_login_at")
+    private LocalDateTime lastLoginAt;
+
+    /**
+     * Sprint 4 — RM-AUTH-13 / RM-ADM-04 — Tout JWT émis avant cette date est refusé
+     * (changement de rôle, désactivation du compte). Null = aucune invalidation.
+     */
+    @Column(name = "sessions_invalidated_at")
+    private LocalDateTime sessionsInvalidatedAt;
+
+    /**
+     * Sprint 5 — D6 / RM-AUTH-16 — Vrai tant qu'un compte Admin créé par inscription n'a pas
+     * confirmé son adresse email : la connexion est refusée jusqu'à la confirmation.
+     * Les comptes existants valent false (colonne ajoutée avec la valeur 0).
+     */
+    @Column(name = "email_verification_pending", nullable = false)
+    private boolean emailVerificationPending = false;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 

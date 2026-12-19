@@ -62,12 +62,12 @@ export default function RoomStatusHistory() {
 
   if (loading) {
     return (
-      <div style={{ minHeight: '100vh', background: '#f0f4f8' }}>
+      <div style={{ minHeight: '100vh', background: 'rgba(56,189,248,.16)' }}>
         <Navbar />
         <div style={{ textAlign: 'center', padding: '80px 0', color: '#9ca3af' }}>
           <div
             className="spinner"
-            style={{ borderTopColor: '#2563eb', borderColor: '#e5e7eb', width: 40, height: 40, margin: '0 auto' }}
+            style={{ borderTopColor: '#7DD3FC', borderColor: 'rgba(255,255,255,.14)', width: 40, height: 40, margin: '0 auto' }}
             role="status"
             aria-label="Chargement"
           />
@@ -79,11 +79,11 @@ export default function RoomStatusHistory() {
 
   if (error === '404') {
     return (
-      <div style={{ minHeight: '100vh', background: '#f0f4f8' }}>
+      <div style={{ minHeight: '100vh', background: 'rgba(56,189,248,.16)' }}>
         <Navbar />
         <div style={{ textAlign: 'center', padding: '80px 24px' }}>
           <div style={{ fontSize: 64, marginBottom: 16 }}>🚪</div>
-          <h2 style={{ fontSize: 22, fontWeight: 700, color: '#1f2937', marginBottom: 8 }}>Salle introuvable</h2>
+          <h2 style={{ fontSize: 22, fontWeight: 700, color: '#7DD3FC', marginBottom: 8 }}>Salle introuvable</h2>
           <button className="btn btn-primary" style={{ width: 'auto', padding: '12px 28px' }} onClick={() => navigate('/rooms')}>
             ← Retour au catalogue
           </button>
@@ -94,7 +94,7 @@ export default function RoomStatusHistory() {
 
   if (error) {
     return (
-      <div style={{ minHeight: '100vh', background: '#f0f4f8' }}>
+      <div style={{ minHeight: '100vh', background: 'rgba(56,189,248,.16)' }}>
         <Navbar />
         <div className="dashboard" style={{ maxWidth: 800 }}>
           <div className="alert alert-error" role="alert">⚠️ {error}</div>
@@ -109,7 +109,7 @@ export default function RoomStatusHistory() {
   // ── Rendu principal ──────────────────────────────────────────────────────
 
   return (
-    <div style={{ minHeight: '100vh', background: '#f0f4f8' }}>
+    <div style={{ minHeight: '100vh', background: 'rgba(56,189,248,.16)' }}>
       <Navbar />
 
       {/* Modal changement de statut */}
@@ -125,12 +125,12 @@ export default function RoomStatusHistory() {
       <main className="dashboard" style={{ maxWidth: 780 }}>
 
         {/* Fil d'Ariane */}
-        <nav aria-label="Fil d'Ariane" style={{ marginBottom: 20, fontSize: 14, color: '#6b7280' }}>
-          <Link to="/rooms" style={{ color: '#2563eb', textDecoration: 'none' }}>Salles</Link>
+        <nav aria-label="Fil d'Ariane" style={{ marginBottom: 20, fontSize: 14, color: '#AAB5C8' }}>
+          <Link to="/rooms" style={{ color: '#7DD3FC', textDecoration: 'none' }}>Salles</Link>
           <span style={{ margin: '0 8px' }}>›</span>
-          <Link to={`/rooms/${id}`} style={{ color: '#2563eb', textDecoration: 'none' }}>{room.roomNumber}</Link>
+          <Link to={`/rooms/${id}`} style={{ color: '#7DD3FC', textDecoration: 'none' }}>{room.roomNumber}</Link>
           <span style={{ margin: '0 8px' }}>›</span>
-          <span style={{ color: '#1f2937', fontWeight: 500 }}>Historique des statuts</span>
+          <span style={{ color: '#7DD3FC', fontWeight: 500 }}>Historique des statuts</span>
         </nav>
 
         {/* Feedback */}
@@ -147,7 +147,7 @@ export default function RoomStatusHistory() {
 
         {/* ── En-tête ── */}
         <div style={{
-          background: 'linear-gradient(135deg, #0f172a 0%, #1d4ed8 100%)',
+          background: 'linear-gradient(135deg, rgba(56,189,248,.26) 0%, rgba(167,139,250,.14) 100%)',
           borderRadius: 12, padding: '24px 28px', marginBottom: 24,
           color: 'white',
           display: 'flex', justifyContent: 'space-between', alignItems: 'center',
@@ -192,7 +192,7 @@ export default function RoomStatusHistory() {
 
         {/* Retour */}
         <div style={{ marginTop: 20, textAlign: 'center' }}>
-          <Link to={`/rooms/${id}`} style={{ fontSize: 14, color: '#6b7280', textDecoration: 'none' }}>
+          <Link to={`/rooms/${id}`} style={{ fontSize: 14, color: '#AAB5C8', textDecoration: 'none' }}>
             ← Retour au détail de la salle
           </Link>
         </div>

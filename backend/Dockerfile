@@ -29,8 +29,8 @@ USER smartcampus
 # Copier le JAR depuis le builder
 COPY --from=builder /app/target/smartcampus-0.0.1-SNAPSHOT.jar app.jar
 
-# Port exposé
-EXPOSE 8080
+# Ports exposés : 8083 (HTTP, dev) et 8443 (HTTPS, profil prod)
+EXPOSE 8083 8443
 
 # Lancement
 ENTRYPOINT ["java", "-jar", "app.jar"]

@@ -5,35 +5,38 @@ import com.smartcampus.smartcampus.entity.*;
 import com.smartcampus.smartcampus.exception.*;
 import com.smartcampus.smartcampus.repository.*;
 
+import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
- * BACKEND 2 / BACKEND 3 / BACKEND 5 / RM-ROOM-06 — Gestion complète des salles.
+ * BACKEND 2 / BACKEND 3 / BACKEND 5 — Gestion complète des salles.
  * <ul>
- *   <li>BACKEND 2 : consultation et recherche paginée</li>
- *   <li>BACKEND 3 : création, modification, suppression (soft delete)</li>
- *   <li>BACKEND 5 : changement de statut avec historique et règles de transition</li>
- *   <li>RM-ROOM-06 : EN_MAINTENANCE et DESACTIVEE invisibles pour Étudiant/Professeur</li>
+ *   <li>D1  : le statut enregistré est DISPONIBLE, EN_MAINTENANCE ou DESACTIVEE ;
+ *             OCCUPEE est calculé à partir des réservations CONFIRMEE en cours</li>
+ *   <li>D10 : Étudiant et Professeur voient les salles EN_MAINTENANCE (non réservables)
+ *             mais pas les salles DESACTIVEE (404)</li>
+ *   <li>D1 / RG-PERS-05 : mise en maintenance ou désactivation bloquée par une réservation
+ *             en cours ; les réservations futures sont annulées après confirmation</li>
  * </ul>
  */
 @Service
 public class RoomService {
 
-    /** Rôle étudiant — DESACTIVEE et EN_MAINTENANCE lui sont masquées (RM-ROOM-06). */
     private static final String ROLE_ETUDIANT   = "ROLE_ETUDIANT";
     private static final String ROLE_PROFESSEUR = "ROLE_PROFESSEUR";
 
-    /** Statuts non visibles pour Étudiant et Professeur (RM-ROOM-06). */
-    private static final java.util.Set<RoomStatus> RESTRICTED_STATUSES =
-            java.util.Set.of(RoomStatus.DESACTIVEE, RoomStatus.EN_MAINTENANCE);
-
-    private boolean isRestricted(String userRole) {
-        return ROLE_ETUDIANT.equals(userRole) || ROLE_PROFESSEUR.equals(userRole);
+    /** D10 — Étudiant et Professeur ne voient pas les salles désactivées. */
+    public static boolean hidesDisabledRooms(String userRole) {
+        return ROLE_ETUDIANT.equals(userRole) || ROLE_PROFESSEUR.equals(userRole)
+                || "ETUDIANT".equals(userRole) || "PROFESSEUR".equals(userRole);
     }
 
     private final RoomRepository              roomRepository;
@@ -41,19 +44,47 @@ public class RoomService {
     private final RoomStatusHistoryRepository historyRepository;
     private final BuildingService             buildingService;
     private final AuditService                auditService;
+    private final BookingRepository           bookingRepository;
+    private final BookingService              bookingService;
 
     public RoomService(
             RoomRepository roomRepository,
             BuildingRepository buildingRepository,
             RoomStatusHistoryRepository historyRepository,
             BuildingService buildingService,
-            AuditService auditService
+            AuditService auditService,
+            BookingRepository bookingRepository,
+            @Lazy BookingService bookingService
     ) {
-        this.roomRepository    = roomRepository;
+        this.roomRepository     = roomRepository;
         this.buildingRepository = buildingRepository;
-        this.historyRepository = historyRepository;
-        this.buildingService   = buildingService;
-        this.auditService      = auditService;
+        this.historyRepository  = historyRepository;
+        this.buildingService    = buildingService;
+        this.auditService       = auditService;
+        this.bookingRepository  = bookingRepository;
+        this.bookingService     = bookingService;
+    }
+
+    // =========================================================================
+    // D1 — Occupation calculée
+    // =========================================================================
+
+    /** D1 — Identifiants des salles occupées maintenant (réservation CONFIRMEE en cours). */
+    public Set<Long> occupiedRoomIds() {
+        List<Long> ids = bookingRepository.findOccupiedRoomIds(LocalDateTime.now());
+        return ids == null ? Set.of() : new HashSet<>(ids);
+    }
+
+    /**
+     * D1 — Statut affiché d'une salle : OCCUPEE si elle est en service et qu'une réservation
+     * confirmée est en cours, sinon son statut enregistré.
+     */
+    public static RoomStatus effectiveStatus(Room room, Set<Long> occupiedIds) {
+        RoomStatus stored = room.getStatus() == RoomStatus.OCCUPEE ? RoomStatus.DISPONIBLE : room.getStatus();
+        if (stored == RoomStatus.DISPONIBLE && occupiedIds.contains(room.getId())) {
+            return RoomStatus.OCCUPEE;
+        }
+        return stored;
     }
 
     // =========================================================================
@@ -61,56 +92,27 @@ public class RoomService {
     // =========================================================================
 
     /**
-     * Retourne toutes les salles sous forme résumée, avec pagination.
-     * <p>
-     * RM-ROOM-06 — Visibilité selon le rôle :
-     * <ul>
-     *   <li>ETUDIANT / PROFESSEUR : voient DISPONIBLE et OCCUPEE uniquement</li>
-     *   <li>PERSONNEL / ADMIN     : voient tous les statuts</li>
-     * </ul>
+     * Liste paginée des salles. D10 : DESACTIVEE masquée pour Étudiant/Professeur.
      *
-     * @param pageable  pagination et tri
-     * @param userRole  rôle Spring Security (ex: "ROLE_ETUDIANT")
+     * @param userRole rôle Spring Security (ex : "ROLE_ETUDIANT")
      */
     public Page<RoomSummaryResponse> findAll(Pageable pageable, String userRole) {
-        if (isRestricted(userRole)) {
-            // RM-ROOM-06 : DESACTIVEE et EN_MAINTENANCE invisibles
-            return roomRepository.searchExcludingStatuses(
-                    null, null, null, null, null,
-                    RoomStatus.DESACTIVEE, RoomStatus.EN_MAINTENANCE, pageable)
-                    .map(this::toSummary);
-        }
-        // JOIN FETCH building pour éviter LazyInitializationException
-        return roomRepository.findAllWithBuildingPaged(pageable).map(this::toSummary);
+        return search(null, null, null, null, null, pageable, userRole);
     }
 
     /**
-     * Retourne le détail complet d'une salle (avec équipements).
-     * <p>
-     * RM-ROOM-06 — Visibilité selon le rôle :
-     * <ul>
-     *   <li>ETUDIANT / PROFESSEUR : DISPONIBLE et OCCUPEE → 200 OK</li>
-     *   <li>ETUDIANT / PROFESSEUR : EN_MAINTENANCE ou DESACTIVEE → 404</li>
-     *   <li>PERSONNEL / ADMIN     : tous statuts → 200 OK</li>
-     * </ul>
-     *
-     * @param id       identifiant de la salle
-     * @param userRole rôle Spring Security de l'utilisateur
+     * Détail complet d'une salle. D10 : une salle DESACTIVEE renvoie 404 à l'Étudiant
+     * et au Professeur ; une salle EN_MAINTENANCE reste visible.
      */
     public RoomDetailResponse findById(Long id, String userRole) {
-        Room room = getOrThrow(id);
-        // RM-ROOM-06 : EN_MAINTENANCE et DESACTIVEE → 404 pour Étudiant/Professeur
-        // OCCUPEE reste visible (l'étudiant voit qu'une salle existe mais est prise)
-        if (isRestricted(userRole) && RESTRICTED_STATUSES.contains(room.getStatus())) {
-            throw new RoomNotFoundException(id);
-        }
-        return toDetail(room);
+        Room room = getVisibleOrThrow(id, userRole);
+        return toDetail(room, occupiedRoomIds());
     }
 
     /**
-     * Recherche multi-critères avec filtres optionnels et pagination.
-     * <p>
-     * RM-ROOM-06 — DESACTIVEE et EN_MAINTENANCE exclues pour Étudiant/Professeur.
+     * Recherche multi-critères. Le filtre {@code status} accepte les quatre valeurs affichées :
+     * DISPONIBLE (= en service et libre maintenant) et OCCUPEE (= en service et occupée maintenant)
+     * sont calculés (D1).
      */
     public Page<RoomSummaryResponse> search(
             String keyword,
@@ -121,50 +123,56 @@ public class RoomService {
             Pageable pageable,
             String userRole
     ) {
-        // RM-ROOM-06 : filtre DESACTIVEE ou EN_MAINTENANCE demandé → page vide
-        if (isRestricted(userRole)) {
-            // RM-ROOM-06 : filtre DESACTIVEE ou EN_MAINTENANCE demandé → page vide
-            if (status != null && RESTRICTED_STATUSES.contains(status)) {
-                return Page.empty(pageable);
-            }
-            return roomRepository
-                    .searchExcludingStatuses(keyword, status, type, buildingId, minCapacity,
-                            RoomStatus.DESACTIVEE, RoomStatus.EN_MAINTENANCE, pageable)
-                    .map(this::toSummary);
+        boolean hideDisabled = hidesDisabledRooms(userRole);
+        if (hideDisabled && status == RoomStatus.DESACTIVEE) {
+            return Page.empty(pageable);
         }
+
+        RoomStatus storedStatus = status;
+        Boolean    occupied     = null;
+        if (status == RoomStatus.OCCUPEE) {
+            storedStatus = RoomStatus.DISPONIBLE;
+            occupied     = Boolean.TRUE;
+        } else if (status == RoomStatus.DISPONIBLE) {
+            occupied     = Boolean.FALSE;
+        }
+
+        Set<Long> occupiedIds = occupiedRoomIds();
         return roomRepository
-                .search(keyword, status, type, buildingId, minCapacity, pageable)
-                .map(this::toSummary);
+                .search(blankToNull(keyword), storedStatus, type, buildingId, minCapacity,
+                        hideDisabled, occupied, LocalDateTime.now(), pageable)
+                .map(r -> toSummary(r, occupiedIds));
     }
 
     // =========================================================================
-    // SC-40 — Salles disponibles (endpoint dédié)
+    // SC-40 — Salles disponibles (en service et libres maintenant)
     // =========================================================================
 
     public List<RoomSummaryResponse> findAvailable() {
+        Set<Long> occupiedIds = occupiedRoomIds();
         return roomRepository.findAvailable()
                 .stream()
-                .map(this::toSummary)
+                .filter(r -> !occupiedIds.contains(r.getId()))
+                .map(r -> toSummary(r, occupiedIds))
                 .toList();
     }
 
     // =========================================================================
-    // SC-50 — Statistiques d'occupation
+    // SC-50 — Statistiques (statuts affichés, D1)
     // =========================================================================
 
     public RoomStatsResponse getStats() {
-        // JOIN FETCH building pour éviter LazyInitializationException
         List<Room> all = roomRepository.findAllWithBuilding();
+        Set<Long> occupiedIds = occupiedRoomIds();
 
-        long total         = all.size();
-        long disponible    = all.stream().filter(r -> r.getStatus() == RoomStatus.DISPONIBLE).count();
-        long occupee       = all.stream().filter(r -> r.getStatus() == RoomStatus.OCCUPEE).count();
-        long maintenance   = all.stream().filter(r -> r.getStatus() == RoomStatus.EN_MAINTENANCE).count();
-        long desactivee    = all.stream().filter(r -> r.getStatus() == RoomStatus.DESACTIVEE).count();
-        long actives       = total - desactivee;
-        double taux        = actives > 0 ? Math.round((double) disponible / actives * 1000.0) / 10.0 : 0.0;
+        long total       = all.size();
+        long disponible  = count(all, RoomStatus.DISPONIBLE, occupiedIds);
+        long occupee     = count(all, RoomStatus.OCCUPEE, occupiedIds);
+        long maintenance = count(all, RoomStatus.EN_MAINTENANCE, occupiedIds);
+        long desactivee  = count(all, RoomStatus.DESACTIVEE, occupiedIds);
+        long actives     = total - desactivee;
+        double taux      = actives > 0 ? Math.round((double) disponible / actives * 1000.0) / 10.0 : 0.0;
 
-        // Stats par bâtiment
         Map<Long, List<Room>> parBatiment = all.stream()
                 .collect(java.util.stream.Collectors.groupingBy(r -> r.getBuilding().getId()));
 
@@ -175,10 +183,10 @@ public class RoomService {
                     return new RoomStatsResponse.BuildingStats(
                             entry.getKey(), name,
                             rooms.size(),
-                            rooms.stream().filter(r -> r.getStatus() == RoomStatus.DISPONIBLE).count(),
-                            rooms.stream().filter(r -> r.getStatus() == RoomStatus.OCCUPEE).count(),
-                            rooms.stream().filter(r -> r.getStatus() == RoomStatus.EN_MAINTENANCE).count(),
-                            rooms.stream().filter(r -> r.getStatus() == RoomStatus.DESACTIVEE).count()
+                            count(rooms, RoomStatus.DISPONIBLE, occupiedIds),
+                            count(rooms, RoomStatus.OCCUPEE, occupiedIds),
+                            count(rooms, RoomStatus.EN_MAINTENANCE, occupiedIds),
+                            count(rooms, RoomStatus.DESACTIVEE, occupiedIds)
                     );
                 })
                 .sorted(java.util.Comparator.comparing(RoomStatsResponse.BuildingStats::buildingName))
@@ -186,6 +194,10 @@ public class RoomService {
 
         return new RoomStatsResponse(total, disponible, occupee, maintenance,
                 desactivee, taux, buildingStats);
+    }
+
+    private static long count(List<Room> rooms, RoomStatus status, Set<Long> occupiedIds) {
+        return rooms.stream().filter(r -> effectiveStatus(r, occupiedIds) == status).count();
     }
 
     // =========================================================================
@@ -202,9 +214,15 @@ public class RoomService {
             throw new RoomNumberAlreadyExistsException(request.roomNumber(), building.getName());
         }
 
+        // D1 — OCCUPEE n'est jamais enregistré ; une salle créée est en service par défaut
+        if (request.status() == RoomStatus.OCCUPEE) {
+            throw new InvalidStatusTransitionException("(création)", RoomStatus.OCCUPEE.name());
+        }
+
         Room room = new Room();
         applyRequest(room, request, building);
-        return toDetail(roomRepository.save(room));
+        room.setStatus(request.status() != null ? request.status() : RoomStatus.DISPONIBLE);
+        return toDetail(roomRepository.save(room), occupiedRoomIds());
     }
 
     // =========================================================================
@@ -227,8 +245,10 @@ public class RoomService {
             throw new RoomNumberAlreadyExistsException(request.roomNumber(), building.getName());
         }
 
+        // RG-PERS-03 — le statut ne change que par PATCH /status (règles + historique) :
+        // le champ status de la requête est ignoré en modification.
         applyRequest(room, request, building);
-        return toDetail(roomRepository.save(room));
+        return toDetail(roomRepository.save(room), occupiedRoomIds());
     }
 
     // =========================================================================
@@ -240,36 +260,68 @@ public class RoomService {
      * Désactiver la salle revient à la passer en DESACTIVEE.
      */
     @Transactional
-    public void delete(Long id, String changedBy) {
-        Room room = getOrThrow(id);
+    public void delete(Long id, String changedBy, boolean confirmCancellation) {
+        getOrThrow(id);
         StatusChangeRequest deactivate = new StatusChangeRequest(RoomStatus.DESACTIVEE,
-                "Désactivation de la salle");
+                "Désactivation de la salle", confirmCancellation);
         changeStatus(id, deactivate, changedBy);
+    }
+
+    @Transactional
+    public void delete(Long id, String changedBy) {
+        delete(id, changedBy, false);
     }
 
     // =========================================================================
     // BACKEND 5 — Changement de statut avec historique et règles (RM-ROOM-04/05)
     // =========================================================================
 
+    /**
+     * D1 — Changement du statut administratif d'une salle.
+     * <ul>
+     *   <li>Statuts acceptés : DISPONIBLE, EN_MAINTENANCE, DESACTIVEE. OCCUPEE est calculé → 409.</li>
+     *   <li>Changer vers le statut actuel → 409 (aucune ligne d'historique inutile).</li>
+     *   <li>EN_MAINTENANCE / DESACTIVEE avec une réservation en cours → 409.</li>
+     *   <li>EN_MAINTENANCE / DESACTIVEE avec des réservations futures → 409 sauf si
+     *       {@code confirmCancellation} : elles sont alors annulées et les utilisateurs prévenus.</li>
+     *   <li>Chaque changement est tracé (historique + journal d'audit).</li>
+     * </ul>
+     */
     @Transactional
     public RoomDetailResponse changeStatus(Long roomId, StatusChangeRequest request,
                                            String changedBy) {
         Room room = getOrThrow(roomId);
-        RoomStatus oldStatus = room.getStatus();
+        // Anciennes données : un OCCUPEE enregistré vaut « en service »
+        RoomStatus oldStatus = room.getStatus() == RoomStatus.OCCUPEE ? RoomStatus.DISPONIBLE : room.getStatus();
         RoomStatus newStatus = request.newStatus();
 
-        // RM-ROOM-04 : OCCUPEE → EN_MAINTENANCE interdit
-        if (oldStatus == RoomStatus.OCCUPEE && newStatus == RoomStatus.EN_MAINTENANCE) {
-            throw new InvalidStatusTransitionException(oldStatus.name(), newStatus.name());
+        if (newStatus == RoomStatus.OCCUPEE) {
+            throw new InvalidStatusTransitionException(oldStatus.name(), newStatus.name()
+                    + " (calculé automatiquement à partir des réservations)");
         }
-        // RM-ROOM-05 : DESACTIVEE → OCCUPEE interdit
-        if (oldStatus == RoomStatus.DESACTIVEE && newStatus == RoomStatus.OCCUPEE) {
-            throw new InvalidStatusTransitionException(oldStatus.name(), newStatus.name());
+        if (newStatus == oldStatus) {
+            throw new InvalidStatusTransitionException(oldStatus.name(), newStatus.name()
+                    + " (la salle a déjà ce statut)");
         }
-        // RM-ROOM-04 : OCCUPEE ne peut pas passer manuellement en autre chose
-        // (sauf DISPONIBLE après fin réservation — géré automatiquement)
-        if (oldStatus == RoomStatus.OCCUPEE && newStatus != RoomStatus.DISPONIBLE) {
-            throw new InvalidStatusTransitionException(oldStatus.name(), newStatus.name());
+
+        if (newStatus == RoomStatus.EN_MAINTENANCE || newStatus == RoomStatus.DESACTIVEE) {
+            LocalDateTime now = LocalDateTime.now();
+            if (bookingRepository.existsOngoingConfirmed(roomId, now)) {
+                throw new RoomHasBookingsException(
+                        "La salle « " + room.getRoomNumber() + " » est occupée par une réservation en cours. "
+                        + "Attendez la fin de la réservation pour la passer en " + newStatus + ".", 0);
+            }
+            List<Booking> future = bookingRepository.findFutureActiveByRoom(roomId, now);
+            if (!future.isEmpty()) {
+                if (!request.cancellationConfirmed()) {
+                    throw new RoomHasBookingsException(
+                            "La salle « " + room.getRoomNumber() + " » a " + future.size()
+                            + " réservation(s) à venir. Confirmez pour les annuler et prévenir les utilisateurs.",
+                            future.size());
+                }
+                bookingService.cancelForRoomUnavailability(room, future, newStatus, changedBy);
+            }
+            bookingService.cancelWaitlistForRoom(room, newStatus);
         }
 
         RoomStatusHistory history = new RoomStatusHistory();
@@ -281,9 +333,8 @@ public class RoomService {
         historyRepository.save(history);
 
         room.setStatus(newStatus);
-        RoomDetailResponse result = toDetail(roomRepository.save(room));
+        RoomDetailResponse result = toDetail(roomRepository.save(room), occupiedRoomIds());
 
-        // RM-SEC-05 — Audit avec état avant/après
         auditService.log(AuditLog.STATUS_CHANGE, changedBy,
                 "Salle " + room.getRoomNumber() + " : " + oldStatus + " → " + newStatus,
                 AuditLog.SUCCESS,
@@ -307,13 +358,13 @@ public class RoomService {
     // =========================================================================
 
     /**
-     * RM-ROOM-06 — Les étudiants et professeurs n'exportent pas les salles DESACTIVEE ni EN_MAINTENANCE.
+     * D10 — Les étudiants et professeurs n'exportent pas les salles DESACTIVEE.
      */
     public List<Room> findAllForExport(String userRole) {
         List<Room> rooms = roomRepository.findAllWithEquipmentsAndBuilding();
-        if (isRestricted(userRole)) {
+        if (hidesDisabledRooms(userRole)) {
             return rooms.stream()
-                    .filter(r -> !RESTRICTED_STATUSES.contains(r.getStatus()))
+                    .filter(r -> r.getStatus() != RoomStatus.DESACTIVEE)
                     .toList();
         }
         return rooms;
@@ -328,6 +379,19 @@ public class RoomService {
                 .orElseThrow(() -> new RoomNotFoundException(id));
     }
 
+    /** D10 — Comme {@link #getOrThrow} mais 404 si la salle est désactivée et le rôle restreint. */
+    public Room getVisibleOrThrow(Long id, String userRole) {
+        Room room = getOrThrow(id);
+        if (hidesDisabledRooms(userRole) && room.getStatus() == RoomStatus.DESACTIVEE) {
+            throw new RoomNotFoundException(id);
+        }
+        return room;
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
+    }
+
     private void applyRequest(Room room, RoomRequest req, Building building) {
         room.setRoomNumber(req.roomNumber());
         room.setName(req.name());
@@ -336,12 +400,9 @@ public class RoomService {
         room.setCapacity(req.capacity());
         room.setType(req.type());
         room.setDescription(req.description());
-        if (req.status() != null) {
-            room.setStatus(req.status());
-        }
     }
 
-    RoomSummaryResponse toSummary(Room r) {
+    RoomSummaryResponse toSummary(Room r, Set<Long> occupiedIds) {
         return new RoomSummaryResponse(
                 r.getId(),
                 r.getRoomNumber(),
@@ -351,14 +412,14 @@ public class RoomService {
                 r.getFloor(),
                 r.getCapacity(),
                 r.getType(),
-                r.getStatus(),
+                effectiveStatus(r, occupiedIds),
                 r.getEquipments().size(),
                 r.getCreatedAt(),
                 r.getUpdatedAt()
         );
     }
 
-    private RoomDetailResponse toDetail(Room r) {
+    private RoomDetailResponse toDetail(Room r, Set<Long> occupiedIds) {
         List<EquipmentResponse> equipments = r.getEquipments()
                 .stream()
                 .map(e -> new EquipmentResponse(
@@ -375,7 +436,7 @@ public class RoomService {
                 r.getFloor(),
                 r.getCapacity(),
                 r.getType(),
-                r.getStatus(),
+                effectiveStatus(r, occupiedIds),
                 r.getDescription(),
                 equipments,
                 r.getCreatedAt(),

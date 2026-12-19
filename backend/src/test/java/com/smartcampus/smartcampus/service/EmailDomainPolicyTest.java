@@ -1,6 +1,5 @@
 package com.smartcampus.smartcampus.service;
 
-import com.smartcampus.smartcampus.dto.RegisterRequest;
 import com.smartcampus.smartcampus.exception.InvalidEmailDomainException;
 
 import org.junit.jupiter.api.DisplayName;
@@ -13,11 +12,17 @@ import static org.assertj.core.api.Assertions.*;
 /**
  * SC-15 / RM-AUTH-01 / RM-AUTH-02 — Tests unitaires de resolveRole().
  */
-@DisplayName("RegisterRequest.resolveRole() — Tests unitaires")
-class RegisterRequestTest {
+@DisplayName("EmailDomainPolicy.resolveRole() — Tests unitaires")
+class EmailDomainPolicyTest {
 
-    private RegisterRequest req(String email) {
-        return new RegisterRequest("Test", "User", email, "Password@1");
+    /** Petite enveloppe pour garder la lecture « req(email).resolveRole() ». */
+    private record Req(String email) {
+        String resolveRole() { return EmailDomainPolicy.resolveRole(email); }
+        String resolveRole(java.util.Map<String, String> d) { return EmailDomainPolicy.resolveRole(email, d); }
+    }
+
+    private Req req(String email) {
+        return new Req(email);
     }
 
     // ── Cas valides ──────────────────────────────────────────────────────────
@@ -82,5 +87,30 @@ class RegisterRequestTest {
     void resolveRole_companyDomain_throwsException() {
         assertThatThrownBy(() -> req("bob@company.fr").resolveRole())
                 .isInstanceOf(InvalidEmailDomainException.class);
+    }
+
+    // ── Sprint 5 — Domaines réglables par l'Admin (RM-PARAM) ─────────────────
+
+    @Test
+    @DisplayName("RM-PARAM : un domaine ajouté par l'Admin est accepté avec son rôle")
+    void resolveRole_customDomain() {
+        var domains = java.util.Map.of("ens.campus.ma", "ETUDIANT", "staff.campus.ma", "PERSONNEL");
+        assertThat(req("sara@ens.campus.ma").resolveRole(domains)).isEqualTo("ETUDIANT");
+        assertThat(req("ali@staff.campus.ma").resolveRole(domains)).isEqualTo("PERSONNEL");
+    }
+
+    @Test
+    @DisplayName("RM-PARAM : un domaine retiré par l'Admin est refusé (RM-AUTH-02)")
+    void resolveRole_removedDomain() {
+        var domains = java.util.Map.of("univ.fr", "PROFESSEUR");
+        assertThatThrownBy(() -> req("alice@etu.univ.fr").resolveRole(domains))
+                .isInstanceOf(InvalidEmailDomainException.class);
+        assertThat(req("personnel.martin@univ.fr").resolveRole(domains)).isEqualTo("PERSONNEL");
+    }
+
+    @Test
+    @DisplayName("Le domaine est comparé sans tenir compte des majuscules")
+    void resolveRole_caseInsensitive() {
+        assertThat(req("Alice@ETU.Univ.FR").resolveRole()).isEqualTo("ETUDIANT");
     }
 }

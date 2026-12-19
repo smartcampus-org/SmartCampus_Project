@@ -50,7 +50,7 @@ export default function StatusHistory({ roomId, compact = false }) {
       <div style={{ textAlign: 'center', padding: compact ? '16px 0' : '32px 0', color: '#9ca3af' }}>
         <div
           className="spinner"
-          style={{ borderTopColor: '#2563eb', borderColor: '#e5e7eb', width: 28, height: 28, margin: '0 auto' }}
+          style={{ borderTopColor: '#7DD3FC', borderColor: 'rgba(255,255,255,.14)', width: 28, height: 28, margin: '0 auto' }}
           role="status"
           aria-label="Chargement de l'historique"
         />
@@ -66,7 +66,7 @@ export default function StatusHistory({ roomId, compact = false }) {
         ⚠️ {error}
         <button
           onClick={() => load(page)}
-          style={{ marginLeft: 10, fontSize: 12, color: '#dc2626', background: 'none', border: 'none', cursor: 'pointer', textDecoration: 'underline' }}
+          style={{ marginLeft: 10, fontSize: 12, color: '#FCA5A5', background: 'none', border: 'none', cursor: 'pointer', textDecoration: 'underline' }}
         >
           Réessayer
         </button>
@@ -136,20 +136,20 @@ function HistoryEntry({ entry, isLast }) {
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', flexShrink: 0 }}>
         <div style={{
           width: 12, height: 12, borderRadius: '50%',
-          background: '#2563eb', border: '2px solid white',
-          boxShadow: '0 0 0 2px #2563eb',
+          background: '#0369A1', border: '2px solid white',
+          boxShadow: '0 0 0 2px #38BDF8',
           marginTop: 16, flexShrink: 0,
         }} />
         {!isLast && (
-          <div style={{ width: 2, flex: 1, background: '#e5e7eb', minHeight: 20 }} />
+          <div style={{ width: 2, flex: 1, background: 'rgba(255,255,255,.06)', minHeight: 20 }} />
         )}
       </div>
 
       {/* Contenu */}
       <div style={{
         flex: 1,
-        background: 'white',
-        border: '1px solid #e5e7eb',
+        background: 'rgba(255,255,255,.07)',
+        border: '1px solid rgba(255,255,255,.14)',
         borderRadius: 10,
         padding: '12px 16px',
         marginBottom: 10,
@@ -165,9 +165,9 @@ function HistoryEntry({ entry, isLast }) {
         </div>
 
         {/* Ligne 2 : méta (auteur + date) */}
-        <div style={{ display: 'flex', gap: 12, fontSize: 12, color: '#6b7280', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 12, fontSize: 12, color: '#AAB5C8', flexWrap: 'wrap' }}>
           <span title="Modifié par">
-            👤 <strong style={{ color: '#374151' }}>{entry.changedBy}</strong>
+            👤 <strong style={{ color: '#7DD3FC' }}>{entry.changedBy}</strong>
           </span>
           <span title="Date du changement">
             🕐 {formatDateTime(entry.changedAt)}
@@ -179,11 +179,11 @@ function HistoryEntry({ entry, isLast }) {
           <div style={{
             marginTop: 8,
             padding: '6px 10px',
-            background: '#f9fafb',
+            background: 'rgba(56,189,248,.16)',
             borderRadius: 6,
             fontSize: 13,
-            color: '#374151',
-            borderLeft: '3px solid #2563eb',
+            color: '#7DD3FC',
+            borderLeft: '3px solid #7DD3FC',
           }}>
             💬 <em>{entry.reason}</em>
           </div>
