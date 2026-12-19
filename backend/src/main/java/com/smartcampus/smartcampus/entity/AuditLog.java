@@ -91,10 +91,23 @@ public class AuditLog {
     public static final String ACCOUNT_UNLOCKED       = "ACCOUNT_UNLOCKED";
     public static final String LOGOUT                 = "LOGOUT";
     public static final String REGISTER               = "REGISTER";
+    /** RM-AUTH-03 — Compte créé par l'Administrateur. */
+    public static final String USER_CREATED           = "USER_CREATED";
     public static final String PASSWORD_RESET_REQUEST = "PASSWORD_RESET_REQUEST";
     public static final String PASSWORD_RESET_SUCCESS = "PASSWORD_RESET_SUCCESS";
     public static final String PASSWORD_CHANGE        = "PASSWORD_CHANGE";
     public static final String STATUS_CHANGE          = "STATUS_CHANGE";
+    // Sprint 4 — Administration des comptes
+    public static final String ACCOUNT_DISABLED       = "ACCOUNT_DISABLED";
+    public static final String ACCOUNT_ENABLED        = "ACCOUNT_ENABLED";
+    public static final String ROLE_CHANGE            = "ROLE_CHANGE";
+    public static final String ADMIN_ACTION_DENIED    = "ADMIN_ACTION_DENIED";
+    // Sprint 5
+    public static final String SETTINGS_CHANGE        = "SETTINGS_CHANGE";
+    public static final String BOOKING_BULK_DECISION  = "BOOKING_BULK_DECISION";
+    public static final String EMAIL_VERIFICATION_SENT = "EMAIL_VERIFICATION_SENT";
+    public static final String EMAIL_VERIFIED         = "EMAIL_VERIFIED";
+    public static final String MAIN_ADMIN_CREATED     = "MAIN_ADMIN_CREATED";
 
     // ── Résultats ────────────────────────────────────────────────────────────
     public static final String SUCCESS = "SUCCESS";

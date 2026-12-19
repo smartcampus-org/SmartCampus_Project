@@ -3,17 +3,17 @@
  */
 
 const TYPE_CONFIG = {
-  AMPHITHEATRE:  { label: 'Amphithéâtre',   icon: '🎭', bg: '#ede9fe', color: '#5b21b6' },
-  SALLE_TP:      { label: 'Salle TP',        icon: '🔬', bg: '#dbeafe', color: '#1e40af' },
-  SALLE_COURS:   { label: 'Salle de cours',  icon: '📚', bg: '#d1fae5', color: '#065f46' },
-  LABORATOIRE:   { label: 'Laboratoire',     icon: '🧪', bg: '#fce7f3', color: '#9d174d' },
-  SALLE_REUNION: { label: 'Salle réunion',   icon: '🤝', bg: '#fef3c7', color: '#92400e' },
-  BUREAU:        { label: 'Bureau',          icon: '🖥️', bg: '#e0f2fe', color: '#075985' },
-  AUTRE:         { label: 'Autre',           icon: '📦', bg: '#f3f4f6', color: '#374151' },
+  AMPHITHEATRE:  { label: 'Amphithéâtre',   icon: '🎭', bg: 'rgba(167,139,250,.16)', color: '#C4B5FD' },
+  SALLE_TP:      { label: 'Salle TP',        icon: '🔬', bg: 'rgba(56,189,248,.16)', color: '#7DD3FC' },
+  SALLE_COURS:   { label: 'Salle de cours',  icon: '📚', bg: 'rgba(74,222,128,.16)', color: '#86EFAC' },
+  LABORATOIRE:   { label: 'Laboratoire',     icon: '🧪', bg: 'rgba(244,114,182,.16)', color: '#F9A8D4' },
+  SALLE_REUNION: { label: 'Salle réunion',   icon: '🤝', bg: 'rgba(251,191,36,.16)', color: '#FCD34D' },
+  BUREAU:        { label: 'Bureau',          icon: '🖥️', bg: 'rgba(56,189,248,.16)', color: '#7DD3FC' },
+  AUTRE:         { label: 'Autre',           icon: '📦', bg: 'rgba(255,255,255,.06)', color: '#7DD3FC' },
 }
 
 export default function RoomTypeBadge({ type }) {
-  const config = TYPE_CONFIG[type] ?? { label: type, icon: '📦', bg: '#f3f4f6', color: '#374151' }
+  const config = TYPE_CONFIG[type] ?? { label: type, icon: '📦', bg: 'rgba(255,255,255,.06)', color: '#7DD3FC' }
 
   return (
     <span style={{

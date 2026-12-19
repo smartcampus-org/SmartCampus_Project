@@ -11,7 +11,6 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 
 import jakarta.validation.Valid;
 
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
@@ -19,7 +18,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.Map;
 
 /**
- * SC-86  POST /api/auth/register         — Inscription
+ * RM-AUTH-03 — Plus d'inscription publique : les comptes sont créés par l'Admin (POST /api/admin/users)
  * SC-88  POST /api/auth/forgot-password  — Demande réinitialisation
  * SC-88  POST /api/auth/reset-password   — Réinitialisation avec token
  * SC-90  GET  /api/user/profile          — Consulter le profil
@@ -28,27 +27,13 @@ import java.util.Map;
  * SC-100 — Documentation OpenAPI/Swagger
  */
 @RestController
-@Tag(name = "Utilisateur", description = "Inscription, profil et gestion du mot de passe")
+@Tag(name = "Utilisateur", description = "Profil et gestion du mot de passe")
 public class UserController {
 
     private final UserService userService;
 
     public UserController(UserService userService) {
         this.userService = userService;
-    }
-
-    // SC-86 — Inscription
-    @Operation(summary = "Créer un compte",
-               description = "Inscription avec un e-mail institutionnel (@smartcampus.ma).")
-    @ApiResponses({
-            @ApiResponse(responseCode = "201", description = "Compte créé avec succès"),
-            @ApiResponse(responseCode = "400", description = "Données invalides"),
-            @ApiResponse(responseCode = "409", description = "E-mail déjà utilisé")
-    })
-    @PostMapping("/api/auth/register")
-    public ResponseEntity<UserProfileResponse> register(
-            @Valid @RequestBody RegisterRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(userService.register(request));
     }
 
     // SC-88 — Demande de réinitialisation

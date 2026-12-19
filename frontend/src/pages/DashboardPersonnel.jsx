@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import Navbar from '../components/Navbar'
+import StaffTodayPanel from '../components/StaffTodayPanel'
 import { userAPI, roomAPI } from '../services/api'
 
 export default function DashboardPersonnel() {
@@ -40,7 +41,7 @@ export default function DashboardPersonnel() {
   }
 
   if (loading) return (
-    <div style={{ minHeight: '100vh', background: '#f0f4f8' }}>
+    <div style={{ minHeight: '100vh', background: 'rgba(56,189,248,.16)' }}>
       <Navbar />
       <div style={{ textAlign: 'center', padding: '80px 0' }}>
         <div className="spinner" style={{ borderTopColor: 'var(--primary)', borderColor: 'var(--gray-200)', width: 36, height: 36 }} />
@@ -50,13 +51,20 @@ export default function DashboardPersonnel() {
   )
 
   const STAT_CARDS = [
-    { icon: '🚪', label: 'Total salles',     value: stats.total,       color: '#dbeafe', text: '#1e40af' },
-    { icon: '✅', label: 'Disponibles',       value: stats.disponible,  color: '#d1fae5', text: '#065f46' },
-    { icon: '🔧', label: 'En maintenance',    value: stats.maintenance, color: '#fef3c7', text: '#92400e' },
-    { icon: '🔒', label: 'Désactivées',       value: stats.desactivee,  color: '#f3f4f6', text: '#374151' },
+    { icon: '🚪', label: 'Total salles',     value: stats.total,       color: 'rgba(56,189,248,.16)', text: '#7DD3FC' },
+    { icon: '✅', label: 'Disponibles',       value: stats.disponible,  color: 'rgba(74,222,128,.16)', text: '#86EFAC' },
+    { icon: '🔧', label: 'En maintenance',    value: stats.maintenance, color: 'rgba(251,191,36,.16)', text: '#FCD34D' },
+    { icon: '🔒', label: 'Désactivées',       value: stats.desactivee,  color: 'rgba(255,255,255,.06)', text: '#7DD3FC' },
   ]
 
   const ACTIONS = [
+    {
+      icon: '✅',
+      title: 'Demandes à valider',
+      desc:  'Confirmer ou refuser les demandes, une par une ou en groupe',
+      path:  '/demandes-reservations',
+      primary: false,
+    },
     {
       icon: '🚪',
       title: 'Catalogue des salles',
@@ -110,14 +118,14 @@ export default function DashboardPersonnel() {
   }
 
   return (
-    <div style={{ minHeight: '100vh', background: '#f0f4f8' }}>
+    <div style={{ minHeight: '100vh', background: 'rgba(56,189,248,.16)' }}>
       <Navbar />
 
-      <main className="dashboard" style={{ maxWidth: 960 }}>
+      <main className="dashboard" style={{ maxWidth: 1100 }}>
 
         {/* Bannière */}
         <div style={{
-          background: 'linear-gradient(135deg, #065f46 0%, #059669 100%)',
+          background: 'linear-gradient(135deg, rgba(74,222,128,.26) 0%, rgba(167,139,250,.14) 100%)',
           borderRadius: 'var(--radius)',
           padding: '28px 32px',
           marginBottom: 28,
@@ -144,7 +152,10 @@ export default function DashboardPersonnel() {
           </span>
         </div>
 
-        {/* Statistiques */}
+        {/* Sprint 5 — RM-PERS-01 : vue du jour */}
+        <StaffTodayPanel />
+
+        {/* Statistiques du catalogue */}
         <div style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
@@ -182,8 +193,8 @@ export default function DashboardPersonnel() {
                   key={i}
                   onClick={handleExport}
                   style={{
-                    background: '#f0fdf4',
-                    border: '1.5px solid #bbf7d0',
+                    background: 'rgba(74,222,128,.16)',
+                    border: '1.5px solid rgba(74,222,128,.35)',
                     borderRadius: 12,
                     padding: '20px 16px',
                     cursor: 'pointer',
@@ -202,9 +213,9 @@ export default function DashboardPersonnel() {
                   <div
                     style={{
                       background: a.primary
-                        ? 'linear-gradient(135deg, #2563eb, #7c3aed)'
-                        : a.equipments ? '#f0f9ff' : '#f8faff',
-                      border: a.primary ? 'none' : a.equipments ? '1.5px solid #bae6fd' : '1.5px solid var(--gray-200)',
+                        ? 'linear-gradient(135deg, rgba(167,139,250,.26) 0%, rgba(167,139,250,.14) 100%)'
+                        : a.equipments ? 'rgba(56,189,248,.16)' : 'rgba(56,189,248,.16)',
+                      border: a.primary ? 'none' : a.equipments ? '1.5px solid rgba(56,189,248,.35)' : '1.5px solid var(--gray-200)',
                       borderRadius: 12,
                       padding: '20px 16px',
                       cursor: 'pointer',
@@ -230,7 +241,7 @@ export default function DashboardPersonnel() {
           <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
             <div style={{
               width: 56, height: 56, borderRadius: '50%',
-              background: 'linear-gradient(135deg, #065f46, #059669)',
+              background: 'linear-gradient(135deg, rgba(74,222,128,.26) 0%, rgba(167,139,250,.14) 100%)',
               display: 'flex', alignItems: 'center', justifyContent: 'center',
               color: 'white', fontWeight: 700, fontSize: 20,
             }}>

@@ -7,6 +7,11 @@ function parseLoginError(err) {
   const msg = (err.response?.data?.message || '').toLowerCase()
   const status = err.response?.status
 
+  // Sprint 5 — D6 : compte Admin dont l'adresse n'est pas encore confirmée
+  if (status === 403 && err.response?.data?.emailVerificationRequired) {
+    return { type: 'unverified', text: err.response.data.message }
+  }
+
   if (status === 423 || msg.includes('verrou') || msg.includes('lock') || msg.includes('bloqué')) {
     return {
       type: 'locked',
@@ -76,6 +81,17 @@ export default function Login() {
         {error && (
           <div className={`alert ${error.type === 'locked' ? 'alert-warning' : 'alert-error'}`}>
             {error.type === 'locked' ? '🔒' : '⚠️'} {error.text}
+            {error.type === 'unverified' && (
+              <div style={{ marginTop: 8 }}>
+                <button type="button" className="link" style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontSize: 13 }}
+                        onClick={async () => {
+                          try { await authAPI.resendVerification(form.email) } catch { /* réponse identique */ }
+                          setError({ type: 'unverified', text: 'Si ce compte attend une confirmation, un nouveau lien a été envoyé.' })
+                        }}>
+                  → Renvoyer le lien de confirmation
+                </button>
+              </div>
+            )}
             {error.type === 'locked' && (
               <div style={{ marginTop: 8 }}>
                 <Link to="/forgot-password" className="link" style={{ fontSize: 13 }}>
@@ -125,7 +141,7 @@ export default function Login() {
         </form>
 
         <div className="auth-footer">
-          Pas encore de compte ? <Link to="/register">S'inscrire</Link>
+          Pas encore de compte ? Les comptes sont créés par l'administration de l'établissement.
         </div>
       </div>
     </div>

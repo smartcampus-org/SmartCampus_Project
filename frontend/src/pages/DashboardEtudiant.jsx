@@ -1,34 +1,22 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Navbar from '../components/Navbar'
-import { etudiantAPI, userAPI } from '../services/api'
-const MODULES = [
-  { icon: '📐', label: 'Mathématiques', note: '15.5/20', statut: 'En cours', color: '#dbeafe' },
-  { icon: '💻', label: 'Algorithmique', note: '17/20',   statut: 'En cours', color: '#d1fae5' },
-  { icon: '🔌', label: 'Réseaux',       note: '14/20',   statut: 'En cours', color: '#ede9fe' },
-  { icon: '🗄️', label: 'Bases de données', note: '16/20', statut: 'En cours', color: '#fef3c7' },
-]
+import { userAPI } from '../services/api'
 
+// Services réellement disponibles dans SmartCampus pour un étudiant
 const SERVICES = [
-  { icon: '📅', title: 'Emploi du temps',     desc: 'Planning hebdomadaire de vos cours',      color: '#dbeafe', path: null },
-  { icon: '🚪', title: 'Salles du campus',    desc: 'Consulter les salles disponibles',        color: '#d1fae5', path: '/rooms' },
-  { icon: '🗓️', title: 'Mes réservations',   desc: 'Consulter vos réservations de salles',    color: '#ede9fe', path: '/mes-reservations' },
-  { icon: '📝', title: 'Notes & résultats',   desc: 'Consulter vos relevés de notes',          color: '#d1fae5', path: null },
-  { icon: '🎓', title: 'Scolarité',           desc: 'Demandes et documents administratifs',    color: '#fef3c7', path: null },
-  { icon: '📚', title: 'Bibliothèque',        desc: 'Ressources pédagogiques en ligne',        color: '#ede9fe', path: null },
-  { icon: '💬', title: 'Messagerie',          desc: 'Contacter vos professeurs',               color: '#d1fae5', path: null },
-]
-
-const AGENDA = [
-  { heure: '08h30', matiere: 'Algorithmique',     salle: 'A101', type: 'CM' },
-  { heure: '10h30', matiere: 'Mathématiques',     salle: 'B205', type: 'TD' },
-  { heure: '14h00', matiere: 'Bases de données',  salle: 'Info3', type: 'TP' },
+  { icon: '🚪', title: 'Salles du campus',     desc: 'Rechercher une salle disponible',          color: 'rgba(56,189,248,.16)',  path: '/rooms' },
+  { icon: '🗓️', title: 'Mes réservations',    desc: 'Suivre et gérer vos demandes',             color: 'rgba(167,139,250,.16)', path: '/mes-reservations' },
+  { icon: '🕘', title: 'Historique',           desc: 'Vos réservations passées',                 color: 'rgba(74,222,128,.16)',  path: '/historique-reservations' },
+  { icon: '🛠️', title: 'Mes signalements',    desc: 'Signaler un problème et suivre son état',  color: 'rgba(251,191,36,.16)',  path: '/mes-signalements' },
+  { icon: '🔔', title: 'Notifications',        desc: 'Décisions et rappels de réservation',      color: 'rgba(56,189,248,.16)',  path: '/notifications' },
+  { icon: '🏢', title: 'Bâtiments',            desc: 'Explorer les bâtiments du campus',         color: 'rgba(167,139,250,.16)', path: '/buildings' },
+  { icon: '👤', title: 'Mon profil',           desc: 'Informations et mot de passe',             color: 'rgba(74,222,128,.16)',  path: '/profile' },
 ]
 
 export default function DashboardEtudiant() {
-  const navigate = useNavigate()  
+  const navigate = useNavigate()
   const [profile, setProfile]  = useState(null)
-  const [apiMsg,  setApiMsg]   = useState('')
   const [loading, setLoading]  = useState(true)
 
   useEffect(() => {
@@ -51,18 +39,9 @@ export default function DashboardEtudiant() {
     }
   }
 
-  const testEtudiantAccess = async () => {
-    try {
-      const res = await etudiantAPI.test()
-      setApiMsg(`✅ ${res.data}`)
-    } catch (err) {
-      setApiMsg(`❌ ${err.response?.data?.message || 'Accès refusé par le serveur'}`)
-    }
-  }
-
   if (loading) {
     return (
-      <div style={{ minHeight: '100vh', background: '#f0f4f8' }}>
+      <div style={{ minHeight: '100vh', background: 'rgba(56,189,248,.16)' }}>
         <Navbar />
         <div style={{ textAlign: 'center', padding: '80px 0', color: 'var(--gray-400)' }}>
           <div className="spinner" style={{ borderTopColor: 'var(--primary)', borderColor: 'var(--gray-200)', width: 36, height: 36 }} />
@@ -73,14 +52,14 @@ export default function DashboardEtudiant() {
   }
 
   return (
-    <div style={{ minHeight: '100vh', background: '#f0f4f8' }}>
+    <div style={{ minHeight: '100vh', background: 'rgba(56,189,248,.16)' }}>
       <Navbar />
 
       <main className="dashboard">
 
         {/* Bannière étudiant */}
         <div style={{
-          background: 'linear-gradient(135deg, #1d4ed8 0%, #06b6d4 100%)',
+          background: 'linear-gradient(135deg, rgba(56,189,248,.26) 0%, rgba(167,139,250,.14) 100%)',
           borderRadius: 'var(--radius)',
           padding: '28px 32px',
           marginBottom: 28,
@@ -107,61 +86,6 @@ export default function DashboardEtudiant() {
           </span>
         </div>
 
-        {/* Agenda du jour */}
-        <div className="profile-card" style={{ marginBottom: 24 }}>
-          <h2>📅 Cours d'aujourd'hui</h2>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {AGENDA.map((c, i) => (
-              <div key={i} style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 16,
-                padding: '12px 16px',
-                background: 'var(--gray-100)',
-                borderRadius: 10,
-                borderLeft: '4px solid var(--primary)',
-              }}>
-                <span style={{ fontWeight: 700, color: 'var(--primary)', minWidth: 52, fontSize: 14 }}>{c.heure}</span>
-                <span style={{ flex: 1, fontWeight: 600, color: 'var(--gray-800)' }}>{c.matiere}</span>
-                <span style={{ fontSize: 13, color: 'var(--gray-600)' }}>Salle {c.salle}</span>
-                <span style={{
-                  fontSize: 11, fontWeight: 700, padding: '2px 10px', borderRadius: 20,
-                  background: c.type === 'TP' ? '#d1fae5' : c.type === 'TD' ? '#fef3c7' : '#dbeafe',
-                  color: c.type === 'TP' ? '#065f46' : c.type === 'TD' ? '#92400e' : '#1e40af',
-                }}>
-                  {c.type}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Mes modules / notes */}
-        <div className="profile-card" style={{ marginBottom: 24 }}>
-          <h2>📊 Mes modules</h2>
-          <div style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
-            gap: 14,
-          }}>
-            {MODULES.map((m, i) => (
-              <div key={i} style={{
-                background: m.color,
-                borderRadius: 12,
-                padding: '18px 16px',
-                border: '1px solid rgba(0,0,0,0.05)',
-              }}>
-                <div style={{ fontSize: 28, marginBottom: 8 }}>{m.icon}</div>
-                <div style={{ fontWeight: 600, fontSize: 14, color: 'var(--gray-800)', marginBottom: 4 }}>
-                  {m.label}
-                </div>
-                <div style={{ fontSize: 18, fontWeight: 800, color: 'var(--primary)' }}>{m.note}</div>
-                <div style={{ fontSize: 12, color: 'var(--gray-600)', marginTop: 2 }}>{m.statut}</div>
-              </div>
-            ))}
-          </div>
-        </div>
-
         {/* Services */}
         <div className="profile-card" style={{ marginBottom: 24 }}>
           <h2>🎓 Mes services</h2>
@@ -177,11 +101,11 @@ export default function DashboardEtudiant() {
                   background: s.color,
                   borderRadius: 12,
                   padding: '18px 16px',
-                  cursor: s.path ? 'pointer' : 'default',
+                  cursor: 'pointer',
                   border: '1px solid rgba(0,0,0,0.05)',
                   transition: 'transform 0.15s, box-shadow 0.15s',
                 }}
-                onClick={() => s.path && navigate(s.path)}
+                onClick={() => navigate(s.path)}
                 onMouseOver={e => {
                   e.currentTarget.style.transform = 'translateY(-3px)'
                   e.currentTarget.style.boxShadow = 'var(--shadow-lg)'
@@ -199,29 +123,6 @@ export default function DashboardEtudiant() {
               </div>
             ))}
           </div>
-        </div>
-
-        {/* Test d'accès API */}
-        <div className="profile-card">
-          <h2>Vérification d'accès API</h2>
-          <p style={{ color: 'var(--gray-600)', fontSize: 14, marginBottom: 16 }}>
-            Teste que le backend accepte bien votre token avec le rôle ETUDIANT (endpoint <code>/api/etudiant/test</code>).
-          </p>
-          <button
-            className="btn btn-primary"
-            style={{ width: 'auto', padding: '10px 24px' }}
-            onClick={testEtudiantAccess}
-          >
-            🔐 Tester l'accès ETUDIANT
-          </button>
-          {apiMsg && (
-            <div
-              className={`alert ${apiMsg.startsWith('✅') ? 'alert-success' : 'alert-error'}`}
-              style={{ marginTop: 16, marginBottom: 0 }}
-            >
-              {apiMsg}
-            </div>
-          )}
         </div>
 
       </main>

@@ -37,6 +37,8 @@ class RoomServiceTest {
     @Mock private RoomStatusHistoryRepository historyRepository;
     @Mock private BuildingService             buildingService;
     @Mock private AuditService                auditService;
+    @Mock private BookingRepository           bookingRepository;
+    @Mock private BookingService              bookingService;
 
     @InjectMocks
     private RoomService roomService;
@@ -177,12 +179,13 @@ class RoomServiceTest {
 
         when(roomRepository.findById(1L)).thenReturn(Optional.of(room));
         when(buildingRepository.findById(1L)).thenReturn(Optional.of(building));
-        when(roomRepository.existsByRoomNumberAndBuildingId("A101", 1L)).thenReturn(false);
+        // Numéro et bâtiment inchangés : l'unicité n'est pas revérifiée (pas de stub inutile).
         when(roomRepository.save(any(Room.class))).thenReturn(room);
         when(buildingService.toResponse(building))
                 .thenReturn(new BuildingResponse(1L, "Bâtiment A", "Aile nord", 3, 0));
 
         RoomDetailResponse response = roomService.update(1L, request);
+        verify(roomRepository, never()).existsByRoomNumberAndBuildingId(anyString(), anyLong());
 
         assertThat(response).isNotNull();
         verify(roomRepository).save(any(Room.class));
@@ -254,7 +257,8 @@ class RoomServiceTest {
     void search_delegatesToRepository() {
         Pageable pageable = PageRequest.of(0, 10);
         Page<Room> page = new PageImpl<>(List.of(room));
-        when(roomRepository.search(null, null, null, null, null, pageable)).thenReturn(page);
+        when(roomRepository.search(isNull(), isNull(), isNull(), isNull(), isNull(),
+                eq(false), isNull(), any(LocalDateTime.class), eq(pageable))).thenReturn(page);
 
         Page<RoomSummaryResponse> result = roomService.search(null, null, null, null, null, pageable, "ROLE_ADMIN");
 
@@ -295,14 +299,68 @@ class RoomServiceTest {
     // =========================================================================
 
     @Test
-    @DisplayName("RM-ROOM-04 : OCCUPEE → EN_MAINTENANCE → InvalidStatusTransitionException")
-    void changeStatus_occupeeToMaintenance_throwsException() {
-        room.setStatus(RoomStatus.OCCUPEE);
+    @DisplayName("D1 : réservation en cours → mise en maintenance refusée (RoomHasBookingsException)")
+    void changeStatus_ongoingBooking_toMaintenance_throws() {
         StatusChangeRequest request = new StatusChangeRequest(RoomStatus.EN_MAINTENANCE, "test");
         when(roomRepository.findById(1L)).thenReturn(Optional.of(room));
+        when(bookingRepository.existsOngoingConfirmed(eq(1L), any(LocalDateTime.class))).thenReturn(true);
 
-        assertThatThrownBy(() -> roomService.changeStatus(1L, request, "admin@smartcampus.ma"))
-                .isInstanceOf(com.smartcampus.smartcampus.exception.InvalidStatusTransitionException.class);
+        assertThatThrownBy(() -> roomService.changeStatus(1L, request, "personnel@smartcampus.ma"))
+                .isInstanceOf(RoomHasBookingsException.class);
+        verify(historyRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("D1 : réservations futures sans confirmation → 409, rien n'est annulé")
+    void changeStatus_futureBookings_withoutConfirmation_throws() {
+        StatusChangeRequest request = new StatusChangeRequest(RoomStatus.DESACTIVEE, "test");
+        when(roomRepository.findById(1L)).thenReturn(Optional.of(room));
+        when(bookingRepository.findFutureActiveByRoom(eq(1L), any(LocalDateTime.class)))
+                .thenReturn(List.of(new Booking()));
+
+        assertThatThrownBy(() -> roomService.changeStatus(1L, request, "personnel@smartcampus.ma"))
+                .isInstanceOf(RoomHasBookingsException.class)
+                .satisfies(ex -> assertThat(((RoomHasBookingsException) ex).getFutureBookings()).isEqualTo(1));
+        verify(bookingService, never()).cancelForRoomUnavailability(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("D1 : réservations futures avec confirmation → annulées puis statut changé")
+    void changeStatus_futureBookings_withConfirmation_cancelsThem() {
+        StatusChangeRequest request = new StatusChangeRequest(RoomStatus.EN_MAINTENANCE, "Travaux", true);
+        List<Booking> future = List.of(new Booking());
+        when(roomRepository.findById(1L)).thenReturn(Optional.of(room));
+        when(bookingRepository.findFutureActiveByRoom(eq(1L), any(LocalDateTime.class))).thenReturn(future);
+        when(historyRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(roomRepository.save(any(Room.class))).thenReturn(room);
+        when(buildingService.toResponse(building))
+                .thenReturn(new BuildingResponse(1L, "Bâtiment A", "Aile nord", 3, 0));
+
+        roomService.changeStatus(1L, request, "personnel@smartcampus.ma");
+
+        verify(bookingService).cancelForRoomUnavailability(room, future, RoomStatus.EN_MAINTENANCE,
+                "personnel@smartcampus.ma");
+        assertThat(room.getStatus()).isEqualTo(RoomStatus.EN_MAINTENANCE);
+    }
+
+    @Test
+    @DisplayName("D1 : changer vers le statut actuel → InvalidStatusTransitionException")
+    void changeStatus_sameStatus_throws() {
+        StatusChangeRequest request = new StatusChangeRequest(RoomStatus.DISPONIBLE, "rien");
+        when(roomRepository.findById(1L)).thenReturn(Optional.of(room));
+
+        assertThatThrownBy(() -> roomService.changeStatus(1L, request, "personnel@smartcampus.ma"))
+                .isInstanceOf(InvalidStatusTransitionException.class);
+    }
+
+    @Test
+    @DisplayName("D1 : DISPONIBLE → OCCUPEE saisi à la main → InvalidStatusTransitionException")
+    void changeStatus_toOccupee_throws() {
+        StatusChangeRequest request = new StatusChangeRequest(RoomStatus.OCCUPEE, "test");
+        when(roomRepository.findById(1L)).thenReturn(Optional.of(room));
+
+        assertThatThrownBy(() -> roomService.changeStatus(1L, request, "personnel@smartcampus.ma"))
+                .isInstanceOf(InvalidStatusTransitionException.class);
     }
 
     @Test
@@ -348,54 +406,55 @@ class RoomServiceTest {
     }
 
     // =========================================================================
-    // RM-ROOM-06 — Visibilité OCCUPEE pour Étudiant/Professeur
+    // D1 / D10 — Statut affiché et visibilité pour Étudiant/Professeur
     // =========================================================================
 
     @Test
-    @DisplayName("RM-ROOM-06 : findById salle OCCUPEE + rôle ETUDIANT → retourne détail (visible)")
-    void findById_occupeeRoom_etudiant_returnsDetail() {
-        room.setStatus(RoomStatus.OCCUPEE);
+    @DisplayName("D1 : salle en service avec réservation confirmée en cours → affichée OCCUPEE")
+    void findById_ongoingBooking_showsOccupee() {
         when(roomRepository.findById(1L)).thenReturn(Optional.of(room));
+        when(bookingRepository.findOccupiedRoomIds(any(LocalDateTime.class))).thenReturn(List.of(1L));
         when(buildingService.toResponse(building))
                 .thenReturn(new BuildingResponse(1L, "Bâtiment A", "Aile nord", 3, 0));
 
         RoomDetailResponse response = roomService.findById(1L, "ROLE_ETUDIANT");
 
-        assertThat(response).isNotNull();
         assertThat(response.status()).isEqualTo(RoomStatus.OCCUPEE);
+        assertThat(room.getStatus()).isEqualTo(RoomStatus.DISPONIBLE); // jamais enregistré
     }
 
     @Test
-    @DisplayName("RM-ROOM-06 : findById salle EN_MAINTENANCE + rôle ETUDIANT → 404")
-    void findRoomsForStudent_excludesMaintenanceAndDeactivated_maintenance404() {
-        room.setStatus(RoomStatus.EN_MAINTENANCE);
-        when(roomRepository.findById(1L)).thenReturn(Optional.of(room));
-
-        assertThatThrownBy(() -> roomService.findById(1L, "ROLE_ETUDIANT"))
-                .isInstanceOf(RoomNotFoundException.class);
-    }
-
-    @Test
-    @DisplayName("RM-ROOM-06 : findById salle DESACTIVEE + rôle ETUDIANT → 404")
-    void findRoomsForStudent_excludesMaintenanceAndDeactivated_desactivee404() {
-        room.setStatus(RoomStatus.DESACTIVEE);
-        when(roomRepository.findById(1L)).thenReturn(Optional.of(room));
-
-        assertThatThrownBy(() -> roomService.findById(1L, "ROLE_ETUDIANT"))
-                .isInstanceOf(RoomNotFoundException.class);
-    }
-
-    @Test
-    @DisplayName("RM-ROOM-06 : findById salle OCCUPEE + rôle PROFESSEUR → visible")
-    void findRoomsForStudent_occupeeVisible_forProfesseur() {
-        room.setStatus(RoomStatus.OCCUPEE);
+    @DisplayName("D1 : salle en service sans réservation en cours → affichée DISPONIBLE")
+    void findById_noOngoingBooking_showsDisponible() {
         when(roomRepository.findById(1L)).thenReturn(Optional.of(room));
         when(buildingService.toResponse(building))
                 .thenReturn(new BuildingResponse(1L, "Bâtiment A", "Aile nord", 3, 0));
 
         RoomDetailResponse response = roomService.findById(1L, "ROLE_PROFESSEUR");
 
-        assertThat(response).isNotNull();
-        assertThat(response.status()).isEqualTo(RoomStatus.OCCUPEE);
+        assertThat(response.status()).isEqualTo(RoomStatus.DISPONIBLE);
+    }
+
+    @Test
+    @DisplayName("D10 : salle EN_MAINTENANCE + rôle ETUDIANT → visible (non réservable)")
+    void findById_maintenance_etudiant_visible() {
+        room.setStatus(RoomStatus.EN_MAINTENANCE);
+        when(roomRepository.findById(1L)).thenReturn(Optional.of(room));
+        when(buildingService.toResponse(building))
+                .thenReturn(new BuildingResponse(1L, "Bâtiment A", "Aile nord", 3, 0));
+
+        RoomDetailResponse response = roomService.findById(1L, "ROLE_ETUDIANT");
+
+        assertThat(response.status()).isEqualTo(RoomStatus.EN_MAINTENANCE);
+    }
+
+    @Test
+    @DisplayName("D10 : salle DESACTIVEE + rôle PROFESSEUR → 404")
+    void findById_desactivee_professeur_404() {
+        room.setStatus(RoomStatus.DESACTIVEE);
+        when(roomRepository.findById(1L)).thenReturn(Optional.of(room));
+
+        assertThatThrownBy(() -> roomService.findById(1L, "ROLE_PROFESSEUR"))
+                .isInstanceOf(RoomNotFoundException.class);
     }
 }

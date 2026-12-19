@@ -43,23 +43,16 @@ Authentification requise : `Bearer Token`.
 
 Réponse attendue : `200 OK`.
 
-## 4. Route de test administrateur
+## 4. Création des comptes (Admin uniquement)
 
-**GET** `/api/admin/test`
+**POST** `/api/admin/users` — corps : `firstName`, `lastName`, `email`, `role` (facultatif).
 
-Rôle requis : `ADMIN`.
+Rôle requis : `ADMIN`. Il n'y a pas d'inscription publique.
 
-Réponse attendue : `200 OK` pour un administrateur autorisé.
+Réponse attendue : `201 Created`. L'utilisateur reçoit un lien d'activation (72 h) pour choisir son mot de passe.
+`400` si le domaine n'est pas accepté, `409` si l'e-mail est déjà utilisé.
 
-## 5. Route de test étudiant
-
-**GET** `/api/etudiant/test`
-
-Rôle requis : `ETUDIANT`.
-
-Réponse attendue : `200 OK` pour un étudiant autorisé.
-
-## 6. Gestion des accès
+## 5. Gestion des accès
 
 - Token absent ou invalide : accès refusé.
 - Utilisateur authentifié sans le rôle requis : `403 Forbidden`.

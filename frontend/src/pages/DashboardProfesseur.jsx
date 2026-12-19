@@ -44,7 +44,7 @@ export default function DashboardProfesseur() {
   }
 
   if (loading) return (
-    <div style={{ minHeight: '100vh', background: '#f0f4f8' }}>
+    <div style={{ minHeight: '100vh', background: 'rgba(56,189,248,.16)' }}>
       <Navbar />
       <div style={{ textAlign: 'center', padding: '80px 0' }}>
         <div className="spinner" style={{ borderTopColor: 'var(--primary)', borderColor: 'var(--gray-200)', width: 36, height: 36 }} />
@@ -71,14 +71,14 @@ export default function DashboardProfesseur() {
   ]
 
   return (
-    <div style={{ minHeight: '100vh', background: '#f0f4f8' }}>
+    <div style={{ minHeight: '100vh', background: 'rgba(56,189,248,.16)' }}>
       <Navbar />
 
       <main className="dashboard" style={{ maxWidth: 960 }}>
 
         {/* Bannière */}
         <div style={{
-          background: 'linear-gradient(135deg, #5b21b6 0%, #7c3aed 100%)',
+          background: 'linear-gradient(135deg, rgba(167,139,250,.26) 0%, rgba(167,139,250,.14) 100%)',
           borderRadius: 'var(--radius)',
           padding: '28px 32px',
           marginBottom: 28,
@@ -119,8 +119,8 @@ export default function DashboardProfesseur() {
                   key={i}
                   onClick={handleExport}
                   style={{
-                    background: '#f5f3ff',
-                    border: '1.5px solid #ddd6fe',
+                    background: 'rgba(167,139,250,.16)',
+                    border: '1.5px solid rgba(167,139,250,.35)',
                     borderRadius: 12,
                     padding: '20px 16px',
                     cursor: 'pointer',
@@ -138,8 +138,8 @@ export default function DashboardProfesseur() {
                 <Link key={i} to={s.path} style={{ textDecoration: 'none' }}>
                   <div
                     style={{
-                      background: '#f5f3ff',
-                      border: '1.5px solid #ddd6fe',
+                      background: 'rgba(167,139,250,.16)',
+                      border: '1.5px solid rgba(167,139,250,.35)',
                       borderRadius: 12,
                       padding: '20px 16px',
                       cursor: 'pointer',
@@ -174,8 +174,8 @@ export default function DashboardProfesseur() {
                 <Link key={room.id} to={`/rooms/${room.id}`} style={{ textDecoration: 'none' }}>
                   <div style={{
                     padding: '14px 16px',
-                    background: '#f0fdf4',
-                    border: '1px solid #bbf7d0',
+                    background: 'rgba(74,222,128,.16)',
+                    border: '1px solid rgba(74,222,128,.35)',
                     borderRadius: 10,
                     cursor: 'pointer',
                     transition: 'transform 0.15s',
@@ -205,7 +205,7 @@ export default function DashboardProfesseur() {
           <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
             <div style={{
               width: 56, height: 56, borderRadius: '50%',
-              background: 'linear-gradient(135deg, #5b21b6, #7c3aed)',
+              background: 'linear-gradient(135deg, rgba(167,139,250,.26) 0%, rgba(167,139,250,.14) 100%)',
               display: 'flex', alignItems: 'center', justifyContent: 'center',
               color: 'white', fontWeight: 700, fontSize: 20,
             }}>

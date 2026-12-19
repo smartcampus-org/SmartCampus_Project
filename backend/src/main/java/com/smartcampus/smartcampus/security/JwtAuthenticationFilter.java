@@ -1,6 +1,7 @@
 package com.smartcampus.smartcampus.security;
 
 import com.smartcampus.smartcampus.service.JwtService;
+import com.smartcampus.smartcampus.service.SessionGuardService;
 
 import io.jsonwebtoken.Claims;
 
@@ -24,12 +25,15 @@ public class JwtAuthenticationFilter
         extends OncePerRequestFilter {
 
     private final JwtService jwtService;
+    private final SessionGuardService sessionGuard;
 
     public JwtAuthenticationFilter(
-            JwtService jwtService
+            JwtService jwtService,
+            SessionGuardService sessionGuard
     ) {
 
         this.jwtService = jwtService;
+        this.sessionGuard = sessionGuard;
     }
 
     @Override
@@ -62,6 +66,22 @@ public class JwtAuthenticationFilter
                         jwtService.extractClaims(token);
 
                 String email = claims.getSubject();
+
+                // Sprint 4 — RM-AUTH-13 / RM-ADM-04 : compte désactivé ou sessions coupées
+                // (changement de rôle) → le token n'authentifie plus.
+                // Réponse 401 explicite : le frontend renvoie alors vers la page de connexion.
+                if (!sessionGuard.isSessionAllowed(email, claims.getIssuedAt())) {
+                    if (request.getRequestURI().startsWith("/api/auth/")) {
+                        // Routes publiques (login, logout…) : on ignore simplement le vieux token
+                        filterChain.doFilter(request, response);
+                        return;
+                    }
+                    response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                    response.setContentType("application/json;charset=UTF-8");
+                    response.getWriter().write(
+                            "{\"message\":\"Votre session a été fermée. Veuillez vous reconnecter.\"}");
+                    return;
+                }
 
                 String role = claims.get("role", String.class);
 

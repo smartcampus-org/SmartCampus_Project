@@ -85,8 +85,8 @@ export default function ExportButton({
             <span
               className="spinner"
               style={{
-                borderTopColor: variant === 'primary' ? 'white' : '#374151',
-                borderColor:    variant === 'primary' ? 'rgba(255,255,255,0.3)' : '#e5e7eb',
+                borderTopColor: variant === 'primary' ? 'white' : '#7DD3FC',
+                borderColor:    variant === 'primary' ? 'rgba(255,255,255,0.3)' : 'rgba(255,255,255,.14)',
               }}
             />
             Génération…

@@ -2,7 +2,10 @@ package com.smartcampus.smartcampus.controller;
 
 import com.smartcampus.smartcampus.dto.BookingRequest;
 import com.smartcampus.smartcampus.dto.BookingResponse;
+import com.smartcampus.smartcampus.dto.RejectBookingRequest;
 import com.smartcampus.smartcampus.dto.SlotAvailabilityResponse;
+import com.smartcampus.smartcampus.dto.WaitlistRequest;
+import com.smartcampus.smartcampus.dto.WaitlistResponse;
 import com.smartcampus.smartcampus.entity.BookingStatus;
 import com.smartcampus.smartcampus.service.BookingService;
 
@@ -118,10 +121,9 @@ public class BookingController {
 
             **Règles métier :**
             - L'utilisateur doit être le propriétaire de la réservation → `403` sinon
-            - Le créneau doit ne pas avoir encore commencé (startTime > maintenant) → `400` sinon
-            - La réservation ne doit pas être déjà annulée → `400` sinon
-            - Le statut passe à `ANNULEE`
-            - Si la salle était `OCCUPEE` suite à cette réservation, elle repasse à `DISPONIBLE`
+            - D4 : une réservation `EN_ATTENTE` ou `CONFIRMEE` s'annule tant que le créneau n'a pas commencé → `400` sinon
+            - `ANNULEE`, `REFUSEE`, `EXPIREE` → `400`
+            - Le statut passe à `ANNULEE` ; le créneau libéré est proposé à la liste d'attente (D2)
             """
     )
     @ApiResponses({
@@ -253,12 +255,13 @@ public class BookingController {
             - La salle doit être `DISPONIBLE` → `400 Bad Request` si `EN_MAINTENANCE` ou `DESACTIVEE`
             - Le créneau ne doit chevaucher aucune réservation active (`EN_ATTENTE` ou `CONFIRMEE`)
               sur la même salle → `409 Conflict`
-            - La réservation est créée avec le statut `EN_ATTENTE`
-            - Lorsque le créneau commence, la salle passe automatiquement en `OCCUPEE`
+            - D3 : Étudiant → `EN_ATTENTE` (validation par le Personnel) ; Professeur / Personnel → `CONFIRMEE`
+            - D5 : un Étudiant doit demander au moins 4 h avant le début → `400`
+            - D7 : l'Administrateur ne réserve pas → `403`
             """
     )
     @ApiResponses({
-        @ApiResponse(responseCode = "201", description = "Réservation créée avec statut EN_ATTENTE"),
+        @ApiResponse(responseCode = "201", description = "Réservation créée (EN_ATTENTE ou CONFIRMEE selon le rôle)"),
         @ApiResponse(
             responseCode = "400",
             description = "Salle non disponible (EN_MAINTENANCE ou DESACTIVEE) ou paramètres invalides",
@@ -326,5 +329,69 @@ public class BookingController {
                 : bookingService.findMyBookings(email, pageable);
 
         return ResponseEntity.ok(page);
+    }
+
+    // =========================================================================
+    // D3 — Validation par le Personnel
+    // =========================================================================
+
+    @Operation(summary = "Demandes en attente de validation (D3 — Personnel)",
+               description = "Liste les demandes EN_ATTENTE des étudiants, la plus proche en premier.")
+    @GetMapping("/pending")
+    public ResponseEntity<Page<BookingResponse>> getPending(
+            @ParameterObject @PageableDefault(size = 20) Pageable pageable) {
+        return ResponseEntity.ok(bookingService.findPending(pageable));
+    }
+
+    @Operation(summary = "Confirmer une demande (D3 — Personnel)",
+               description = "EN_ATTENTE → CONFIRMEE. Refusé si la demande a expiré (D5) ou si la salle n'est plus en service.")
+    @PatchMapping("/{id}/approve")
+    public ResponseEntity<BookingResponse> approve(@PathVariable Long id, Authentication authentication) {
+        return ResponseEntity.ok(bookingService.approve(id, authentication.getName()));
+    }
+
+    @Operation(summary = "Refuser une demande (D3 — Personnel)",
+               description = "EN_ATTENTE → REFUSEE, avec un motif facultatif. Le créneau est proposé à la liste d'attente (D2).")
+    @PatchMapping("/{id}/reject")
+    public ResponseEntity<BookingResponse> reject(
+            @PathVariable Long id,
+            @Valid @RequestBody(required = false) RejectBookingRequest request,
+            Authentication authentication) {
+        String reason = request != null ? request.reason() : null;
+        return ResponseEntity.ok(bookingService.reject(id, authentication.getName(), reason));
+    }
+
+    // =========================================================================
+    // D2 — Liste d'attente
+    // =========================================================================
+
+    @Operation(summary = "S'inscrire sur la liste d'attente d'un créneau pris (D2)",
+               description = """
+                   Quand le créneau se libère, il est attribué d'abord aux Professeurs et au Personnel,
+                   puis aux Étudiants, chacun dans l'ordre d'inscription.
+                   - Créneau libre → `400` (réservez directement)
+                   - Déjà inscrit ou déjà réservé sur ce créneau → `409`
+                   """)
+    @PostMapping("/waitlist")
+    public ResponseEntity<WaitlistResponse> joinWaitlist(
+            @Valid @RequestBody WaitlistRequest request,
+            Authentication authentication) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(bookingService.joinWaitlist(request, authentication.getName()));
+    }
+
+    @Operation(summary = "Mes inscriptions sur liste d'attente (D2)")
+    @GetMapping("/waitlist/my")
+    public ResponseEntity<Page<WaitlistResponse>> getMyWaitlist(
+            @ParameterObject @PageableDefault(size = 10) Pageable pageable,
+            Authentication authentication) {
+        return ResponseEntity.ok(bookingService.findMyWaitlist(authentication.getName(), pageable));
+    }
+
+    @Operation(summary = "Quitter une liste d'attente (D2)")
+    @PatchMapping("/waitlist/{id}/cancel")
+    public ResponseEntity<WaitlistResponse> leaveWaitlist(
+            @PathVariable Long id, Authentication authentication) {
+        return ResponseEntity.ok(bookingService.leaveWaitlist(id, authentication.getName()));
     }
 }

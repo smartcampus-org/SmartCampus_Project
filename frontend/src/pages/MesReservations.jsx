@@ -10,8 +10,17 @@ const STATUS_OPTIONS = [
   { value: '',           label: 'Toutes les réservations' },
   { value: 'EN_ATTENTE', label: '⏳ En attente' },
   { value: 'CONFIRMEE',  label: '✅ Confirmée' },
+  { value: 'REFUSEE',    label: '🚫 Refusée' },
+  { value: 'EXPIREE',    label: '⌛ Expirée' },
   { value: 'ANNULEE',    label: '❌ Annulée' },
 ]
+
+const WAITLIST_LABELS = {
+  ACTIVE:  { label: 'En file',  bg: 'rgba(56,189,248,.16)', color: '#7DD3FC' },
+  SERVIE:  { label: 'Servie',   bg: 'rgba(74,222,128,.16)', color: '#86EFAC' },
+  ANNULEE: { label: 'Retirée',  bg: 'rgba(255,255,255,.06)', color: '#AAB5C8' },
+  EXPIREE: { label: 'Expirée',  bg: 'rgba(255,255,255,.06)', color: '#CBD5E1' },
+}
 
 const PAGE_SIZE = 10
 
@@ -28,10 +37,17 @@ function isPast(isoEnd) {
   return isoEnd && new Date(isoEnd) < new Date()
 }
 
-/** SC-126 — Annulable : créneau futur (startTime > now) ET statut pas ANNULEE */
+/** D4 — Annulable : EN_ATTENTE ou CONFIRMEE, et le créneau n'a pas commencé */
 function isCancellable(booking) {
-  if (booking.status === 'ANNULEE') return false
+  if (booking.status !== 'EN_ATTENTE' && booking.status !== 'CONFIRMEE') return false
   return new Date(booking.startTime) > new Date()
+}
+
+function formatDateTime(iso) {
+  if (!iso) return '—'
+  return new Date(iso).toLocaleString('fr-FR', {
+    day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit',
+  })
 }
 
 // ── Composant principal ───────────────────────────────────────────────────────
@@ -47,6 +63,8 @@ export default function MesReservations() {
   const [error,        setError]        = useState(null)
   // SC-126 — notification globale après annulation
   const [notification, setNotification] = useState(null) // { type: 'success'|'error', message }
+  // D2 — inscriptions sur liste d'attente
+  const [waitlist,     setWaitlist]     = useState([])
 
   // ── Chargement ──────────────────────────────────────────────────────────
 
@@ -77,6 +95,27 @@ export default function MesReservations() {
     loadBookings(page, status)
   }, [page, status, loadBookings])
 
+  const loadWaitlist = useCallback(async () => {
+    try {
+      const res = await bookingAPI.getMyWaitlist({ page: 0, size: 20 })
+      setWaitlist(res.data.content)
+    } catch { setWaitlist([]) }
+  }, [])
+
+  useEffect(() => { loadWaitlist() }, [loadWaitlist])
+
+  /** D2 — quitter une liste d'attente */
+  const handleLeaveWaitlist = async (entryId) => {
+    try {
+      await bookingAPI.leaveWaitlist(entryId)
+      setNotification({ type: 'success', message: "Vous avez quitté la liste d'attente." })
+      loadWaitlist()
+    } catch (err) {
+      setNotification({ type: 'error', message: err.response?.data?.message || 'Action impossible.' })
+    }
+    setTimeout(() => setNotification(null), 6000)
+  }
+
   // ── Handlers ────────────────────────────────────────────────────────────
 
   const handleStatusChange = (newStatus) => {
@@ -95,6 +134,7 @@ export default function MesReservations() {
       await bookingAPI.cancel(bookingId)
       setNotification({ type: 'success', message: '✅ Réservation annulée avec succès.' })
       loadBookings(page, status)
+      loadWaitlist()
     } catch (err) {
       setNotification({
         type: 'error',
@@ -107,14 +147,14 @@ export default function MesReservations() {
   // ── Rendu ────────────────────────────────────────────────────────────────
 
   return (
-    <div style={{ minHeight: '100vh', background: '#f0f4f8' }}>
+    <div style={{ minHeight: '100vh', background: 'rgba(56,189,248,.16)' }}>
       <Navbar />
 
       <main className="dashboard">
 
         {/* ── En-tête ─────────────────────────────────────────────────────── */}
         <div style={{
-          background: 'linear-gradient(135deg, #1d4ed8 0%, #06b6d4 100%)',
+          background: 'linear-gradient(135deg, rgba(56,189,248,.26) 0%, rgba(167,139,250,.14) 100%)',
           borderRadius: 'var(--radius)',
           padding: '28px 32px',
           marginBottom: 28,
@@ -183,7 +223,7 @@ export default function MesReservations() {
                     border: status === opt.value
                       ? '2px solid var(--primary)'
                       : '2px solid var(--gray-200)',
-                    background: status === opt.value ? 'var(--primary-light)' : 'white',
+                    background: status === opt.value ? 'var(--primary-light)' : 'rgba(255,255,255,.07)',
                     color:      status === opt.value ? 'var(--primary)'       : 'var(--gray-600)',
                     cursor: 'pointer',
                     transition: 'all 0.15s',
@@ -292,6 +332,44 @@ export default function MesReservations() {
           </>
         )}
 
+        {/* ── D2 — Ma liste d'attente ─────────────────────────────────────── */}
+        {waitlist.length > 0 && (
+          <div className="profile-card" style={{ marginTop: 24 }}>
+            <h2 style={{ marginBottom: 6 }}>⏳ Ma liste d'attente</h2>
+            <p style={{ fontSize: 13, color: 'var(--gray-500)', marginBottom: 14 }}>
+              Quand un créneau se libère, il est attribué d'abord aux professeurs, puis aux étudiants,
+              dans l'ordre d'inscription. Vous êtes prévenu par e-mail.
+            </p>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {waitlist.map(w => {
+                const st = WAITLIST_LABELS[w.status] || { label: w.status, bg: 'rgba(255,255,255,.06)', color: '#7DD3FC' }
+                return (
+                  <div key={w.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px', background: 'var(--gray-100)', borderRadius: 8, flexWrap: 'wrap' }}>
+                    <div style={{ flex: 1, minWidth: 180 }}>
+                      <div style={{ fontWeight: 600, fontSize: 14 }}>{w.roomName}</div>
+                      <div style={{ fontSize: 12, color: 'var(--gray-500)' }}>{w.roomNumber} · {w.buildingName}</div>
+                    </div>
+                    <div style={{ fontSize: 13, color: 'var(--gray-700)' }}>
+                      {formatDateTime(w.startTime)} → {new Date(w.endTime).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
+                    </div>
+                    <span style={{ background: st.bg, color: st.color, padding: '3px 10px', borderRadius: 20, fontSize: 12, fontWeight: 600 }}>
+                      {st.label}{w.status === 'ACTIVE' && w.position ? ` · rang ${w.position}` : ''}
+                    </span>
+                    {w.status === 'ACTIVE' && (
+                      <button
+                        onClick={() => handleLeaveWaitlist(w.id)}
+                        style={{ padding: '5px 10px', fontSize: 12, fontWeight: 600, borderRadius: 6, border: '1.5px solid var(--gray-200)', background: 'rgba(255,255,255,.07)', color: 'var(--gray-600)', cursor: 'pointer' }}
+                      >
+                        Quitter
+                      </button>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        )}
+
       </main>
     </div>
   )
@@ -324,11 +402,11 @@ function BookingRow({ booking, isLast, onCancel }) {
         borderBottom: isLast ? 'none' : '1px solid var(--gray-100)',
         alignItems: 'center',
         gap: 12,
-        background: past ? 'rgba(0,0,0,0.01)' : 'white',
+        background: past ? 'rgba(0,0,0,0.01)' : 'rgba(255,255,255,.07)',
         transition: 'background 0.1s',
       }}
       onMouseOver={e => e.currentTarget.style.background = 'var(--gray-50)'}
-      onMouseOut={e => e.currentTarget.style.background = past ? 'rgba(0,0,0,0.01)' : 'white'}
+      onMouseOut={e => e.currentTarget.style.background = past ? 'rgba(0,0,0,0.01)' : 'rgba(255,255,255,.07)'}
     >
       {/* Salle */}
       <div>
@@ -369,10 +447,20 @@ function BookingRow({ booking, isLast, onCancel }) {
       </div>
 
       {/* Statut */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 4, flexDirection: 'column' }}>
         <BookingStatusBadge status={booking.status} />
         {past && booking.status === 'CONFIRMEE' && (
           <span style={{ fontSize: 10, color: 'var(--gray-400)', fontStyle: 'italic' }}>passée</span>
+        )}
+        {/* D5 — échéance d'une demande en attente */}
+        {booking.status === 'EN_ATTENTE' && booking.expiresAt && (
+          <span style={{ fontSize: 10, color: 'var(--gray-500)' }} title="Sans validation du Personnel, la demande expire à cette date">
+            expire le {formatDateTime(booking.expiresAt)}
+          </span>
+        )}
+        {/* D3 — motif du refus ou de l'annulation par le Personnel */}
+        {booking.decisionReason && (
+          <span style={{ fontSize: 10, color: 'var(--gray-500)', fontStyle: 'italic' }}>{booking.decisionReason}</span>
         )}
       </div>
 
@@ -387,9 +475,9 @@ function BookingRow({ booking, isLast, onCancel }) {
               fontSize: 12,
               fontWeight: 600,
               borderRadius: 6,
-              border: '1.5px solid #fca5a5',
-              background: '#fff1f1',
-              color: '#dc2626',
+              border: '1.5px solid rgba(248,113,113,.35)',
+              background: 'rgba(248,113,113,.16)',
+              color: '#FCA5A5',
               cursor: 'pointer',
               whiteSpace: 'nowrap',
             }}
@@ -407,7 +495,7 @@ function BookingRow({ booking, isLast, onCancel }) {
                 style={{
                   padding: '4px 8px', fontSize: 11, fontWeight: 700,
                   borderRadius: 5, border: 'none',
-                  background: '#dc2626', color: 'white', cursor: 'pointer',
+                  background: '#DC2626', color: 'white', cursor: 'pointer',
                 }}
               >
                 Oui
@@ -417,7 +505,7 @@ function BookingRow({ booking, isLast, onCancel }) {
                 style={{
                   padding: '4px 8px', fontSize: 11, fontWeight: 600,
                   borderRadius: 5, border: '1px solid var(--gray-200)',
-                  background: 'white', color: 'var(--gray-600)', cursor: 'pointer',
+                  background: 'rgba(255,255,255,.07)', color: 'var(--gray-600)', cursor: 'pointer',
                 }}
               >
                 Non

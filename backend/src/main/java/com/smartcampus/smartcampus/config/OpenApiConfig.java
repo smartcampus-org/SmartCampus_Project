@@ -20,6 +20,8 @@ import java.util.List;
  * <p>
  * Sprint 2 : ajout des modules Salles, Bâtiments, Équipements, Export CSV.
  * Sprint 2 finalisation : annotation complète de tous les endpoints.
+ * Sprint 5 : modules Réservations, Notifications, Signalements, Personnel, Administration ;
+ * serveur relatif (fonctionne en HTTP local comme en HTTPS en production).
  */
 @Configuration
 public class OpenApiConfig {
@@ -33,12 +35,17 @@ public class OpenApiConfig {
                                 API REST de la plateforme SmartCampus — Gestion de campus universitaire.
 
                                 ## Modules
-                                - 🔐 **Authentification** — Connexion JWT, inscription, réinitialisation de mot de passe
+                                - 🔐 **Authentification** — Connexion JWT, réinitialisation de mot de passe (comptes créés par l'Admin)
                                 - 👤 **Utilisateur** — Profil, changement de mot de passe
                                 - 🏛️ **Bâtiments** — CRUD des bâtiments du campus
                                 - 🚪 **Salles** — Catalogue, recherche, statuts, historique, statistiques
                                 - 🖥️ **Équipements** — Gestion par salle
                                 - 📤 **Export** — Catalogue CSV
+                                - 📅 **Réservations** — Demandes, validation (unitaire ou groupée), liste d'attente
+                                - 🔔 **Notifications** — Cloche et emails
+                                - 🛠️ **Signalements** — Problèmes dans une salle ou sur un équipement
+                                - 🧑‍🔧 **Personnel** — Tableau de bord du jour
+                                - 🛡️ **Administration** — Comptes, rôles, journal, paramètres, statistiques, tableau de bord
 
                                 ## Authentification
                                 Cliquez sur **Authorize** 🔒 et entrez votre token JWT (sans le préfixe `Bearer`).
@@ -56,12 +63,12 @@ public class OpenApiConfig {
                                 ## Rôles
                                 | Rôle | Droits |
                                 |------|--------|
-                                | ADMIN | Tous les droits |
-                                | PERSONNEL | Gestion des salles, bâtiments et équipements |
-                                | PROFESSEUR | Lecture (DISPONIBLE + OCCUPEE uniquement) |
-                                | ETUDIANT | Lecture (DISPONIBLE + OCCUPEE uniquement) |
+                                | ADMIN | Supervision : comptes, rôles, journal, paramètres, statistiques (ne réserve pas) |
+                                | PERSONNEL | Catalogue (salles, bâtiments, équipements), validation des demandes, signalements |
+                                | PROFESSEUR | Réservation directe, signalements |
+                                | ETUDIANT | Demandes de réservation (validées par le Personnel), signalements |
                                 """)
-                        .version("2.1.0")
+                        .version("5.0.0")
                         .contact(new Contact()
                                 .name("Équipe SmartCampus")
                                 .email("contact@smartcampus.ma"))
@@ -69,8 +76,8 @@ public class OpenApiConfig {
                                 .name("Usage interne — SmartCampus")))
                 .servers(List.of(
                         new Server()
-                                .url("http://localhost:8083")
-                                .description("Serveur de développement local")
+                                .url("/")
+                                .description("Serveur courant (local en HTTP, production en HTTPS)")
                 ))
                 .components(new Components()
                         .addSecuritySchemes("bearerAuth",
@@ -80,7 +87,7 @@ public class OpenApiConfig {
                                         .bearerFormat("JWT")
                                         .description("""
                                                 Token JWT obtenu via `POST /api/auth/login`.
-                                                Durée de validité : 30 minutes (RM-AUTH-06).
+                                                Durée de validité : réglée par jwt.expiration (24 h pour le moment, RM-AUTH-06).
                                                 Entrez uniquement la valeur du token, sans le préfixe 'Bearer'.
                                                 """)));
     }

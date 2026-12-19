@@ -14,11 +14,11 @@ export default function RoomCard({ room }) {
     <div
       onClick={() => navigate(`/rooms/${room.id}`)}
       style={{
-        background: 'white',
+        background: 'rgba(255,255,255,.07)',
         borderRadius: 12,
         padding: '20px 24px',
         boxShadow: '0 1px 3px rgba(0,0,0,0.08)',
-        border: '1px solid #e5e7eb',
+        border: '1px solid rgba(255,255,255,.14)',
         cursor: 'pointer',
         transition: 'transform 0.15s, box-shadow 0.15s',
         display: 'flex',
@@ -39,11 +39,11 @@ export default function RoomCard({ room }) {
       {/* En-tête : numéro + statut */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
         <div>
-          <div style={{ fontWeight: 700, fontSize: 18, color: '#1f2937' }}>
+          <div style={{ fontWeight: 700, fontSize: 18, color: '#7DD3FC' }}>
             {room.roomNumber}
           </div>
           {room.name && (
-            <div style={{ fontSize: 13, color: '#6b7280', marginTop: 2 }}>
+            <div style={{ fontSize: 13, color: '#AAB5C8', marginTop: 2 }}>
               {room.name}
             </div>
           )}
@@ -68,7 +68,7 @@ export default function RoomCard({ room }) {
 
       {/* Lien détail */}
       <div style={{ textAlign: 'right', marginTop: 4 }}>
-        <span style={{ fontSize: 13, color: '#2563eb', fontWeight: 500 }}>
+        <span style={{ fontSize: 13, color: '#7DD3FC', fontWeight: 500 }}>
           Voir le détail →
         </span>
       </div>
@@ -78,7 +78,7 @@ export default function RoomCard({ room }) {
 
 function InfoChip({ icon, label }) {
   return (
-    <span style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 13, color: '#4b5563' }}>
+    <span style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 13, color: '#CBD5E1' }}>
       <span style={{ fontSize: 14 }}>{icon}</span>
       {label}
     </span>

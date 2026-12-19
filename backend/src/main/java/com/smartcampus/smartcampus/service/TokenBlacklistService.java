@@ -1,33 +1,28 @@
 package com.smartcampus.smartcampus.service;
 
+import com.smartcampus.smartcampus.security.revocation.InMemoryRevokedTokenStore;
+import com.smartcampus.smartcampus.security.revocation.RevokedTokenStore;
+
 import io.jsonwebtoken.Claims;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
-import java.time.Instant;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.Date;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.HexFormat;
 
 /**
- * RM-AUTH-07 — Blacklist JWT côté serveur.
+ * RM-AUTH-07 — Blacklist JWT côté serveur (déconnexion).
  * <p>
- * Implémentation actuelle : stockage <strong>en mémoire</strong> (ConcurrentHashMap).
- * Les entrées sont auto-purgées à l'expiration naturelle du token pour éviter
- * les fuites mémoire sur une instance de longue durée.
- *
- * <h3>⚠️ Limites connues</h3>
+ * Sprint 5 : le stockage est délégué à un {@link RevokedTokenStore} :
  * <ul>
- *   <li><strong>Perte au redémarrage</strong> : les tokens blacklistés sont perdus
- *       si l'application redémarre. Un utilisateur déconnecté peut se reconnecter
- *       avec son ancien token jusqu'à son expiration naturelle (30 min).</li>
- *   <li><strong>Non partagé entre instances</strong> : en cas de scaling horizontal
- *       (plusieurs instances de l'application), chaque instance a sa propre blacklist.
- *       Un token révoqué sur l'instance A reste valide sur l'instance B.</li>
+ *   <li>{@code memory} (défaut) : en mémoire, perdu au redémarrage, non partagé entre instances ;</li>
+ *   <li>{@code redis} : partagé entre instances et conservé au redémarrage, chaque entrée expire
+ *       avec le token (TTL Redis).</li>
  * </ul>
- *
- * <h3>TODO Sprint 5</h3>
- * Migrer vers <strong>Redis</strong> (partagé, persistant, TTL natif) ou une table BDD
- * {@code invalidated_tokens(token_hash, expires_at)} avec nettoyage planifié.
+ * On ne stocke jamais le token lui-même, seulement son empreinte SHA-256.
  *
  * @see JwtService#revokeToken(String)
  * @see JwtService#isTokenValid(String)
@@ -35,57 +30,46 @@ import java.util.concurrent.ConcurrentHashMap;
 @Service
 public class TokenBlacklistService {
 
-    /** Clé = token brut (ou hash), valeur = instant d'expiration naturelle. */
-    private final Map<String, Instant> blacklist = new ConcurrentHashMap<>();
+    private final RevokedTokenStore store;
 
-    /**
-     * Ajoute un token à la blacklist jusqu'à son expiration naturelle.
-     * Déclenche une purge des entrées expirées à chaque ajout.
-     *
-     * @param token  le JWT brut à révoquer
-     * @param claims les claims extraits du token (pour récupérer la date d'expiration)
-     */
+    /** Stockage en mémoire (tests unitaires). */
+    public TokenBlacklistService() {
+        this(new InMemoryRevokedTokenStore());
+    }
+
+    @Autowired
+    public TokenBlacklistService(RevokedTokenStore store) {
+        this.store = store;
+    }
+
+    /** Ajoute un token à la blacklist jusqu'à son expiration naturelle. */
     public void blacklist(String token, Claims claims) {
         Date exp = claims.getExpiration();
         if (exp != null) {
-            blacklist.put(token, exp.toInstant());
-            purgeExpired();
+            store.revoke(hash(token), exp.toInstant());
         }
     }
 
-    /**
-     * Vérifie si un token est révoqué.
-     * <p>
-     * Si le token est dans la blacklist mais a expiré naturellement, il est
-     * retiré de la blacklist (il sera de toute façon rejeté par la validation
-     * d'expiration JWT).
-     *
-     * @param token le JWT brut à vérifier
-     * @return {@code true} si le token est révoqué et encore dans sa période de validité
-     */
+    /** @return {@code true} si le token est révoqué et encore dans sa période de validité */
     public boolean isBlacklisted(String token) {
-        Instant exp = blacklist.get(token);
-        if (exp == null) return false;
-        if (Instant.now().isAfter(exp)) {
-            blacklist.remove(token);
-            return false;
-        }
-        return true;
+        return store.isRevoked(hash(token));
     }
 
-    /**
-     * Supprime les entrées expirées de la blacklist.
-     * Appelé automatiquement à chaque {@link #blacklist(String, Claims)}.
-     */
-    private void purgeExpired() {
-        Instant now = Instant.now();
-        blacklist.entrySet().removeIf(e -> now.isAfter(e.getValue()));
-    }
-
-    /**
-     * Retourne le nombre d'entrées actuellement dans la blacklist (utile pour les tests).
-     */
+    /** Nombre d'entrées (stockage en mémoire uniquement ; utile pour les tests). */
     int size() {
-        return blacklist.size();
+        return store instanceof InMemoryRevokedTokenStore m ? m.size() : -1;
+    }
+
+    public String storeName() {
+        return store.name();
+    }
+
+    static String hash(String token) {
+        try {
+            return HexFormat.of().formatHex(
+                    MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 }

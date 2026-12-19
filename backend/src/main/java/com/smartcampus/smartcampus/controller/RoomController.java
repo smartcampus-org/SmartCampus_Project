@@ -58,8 +58,9 @@ public class RoomController {
             Retourne la liste paginée des salles.
 
             **Visibilité selon le rôle (RM-ROOM-06) :**
-            - ETUDIANT / PROFESSEUR : voient uniquement DISPONIBLE et OCCUPEE
+            - ETUDIANT / PROFESSEUR : ne voient pas les salles DESACTIVEE (D10)
             - PERSONNEL / ADMIN : voient tous les statuts
+            - OCCUPEE est calculé à partir des réservations confirmées en cours (D1)
 
             Paramètres de pagination : `page`, `size`, `sort`
             """
@@ -173,7 +174,7 @@ public class RoomController {
             liste des équipements et statut courant.
 
             **Règle RM-ROOM-06 :**
-            - ETUDIANT / PROFESSEUR : si la salle est EN_MAINTENANCE ou DESACTIVEE → 404
+            - ETUDIANT / PROFESSEUR : si la salle est DESACTIVEE → 404 ; EN_MAINTENANCE reste visible (D10)
             - PERSONNEL / ADMIN : toutes les salles sont accessibles
             """
     )

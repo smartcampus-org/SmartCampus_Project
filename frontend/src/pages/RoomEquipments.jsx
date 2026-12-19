@@ -53,12 +53,12 @@ export default function RoomEquipments() {
 
   if (loading) {
     return (
-      <div style={{ minHeight: '100vh', background: '#f0f4f8' }}>
+      <div style={{ minHeight: '100vh', background: 'rgba(56,189,248,.16)' }}>
         <Navbar />
         <div style={{ textAlign: 'center', padding: '80px 0', color: '#9ca3af' }}>
           <div
             className="spinner"
-            style={{ borderTopColor: '#2563eb', borderColor: '#e5e7eb', width: 40, height: 40, margin: '0 auto' }}
+            style={{ borderTopColor: '#7DD3FC', borderColor: 'rgba(255,255,255,.14)', width: 40, height: 40, margin: '0 auto' }}
             role="status"
             aria-label="Chargement"
           />
@@ -70,14 +70,14 @@ export default function RoomEquipments() {
 
   if (error === '404') {
     return (
-      <div style={{ minHeight: '100vh', background: '#f0f4f8' }}>
+      <div style={{ minHeight: '100vh', background: 'rgba(56,189,248,.16)' }}>
         <Navbar />
         <div style={{ textAlign: 'center', padding: '80px 24px' }}>
           <div style={{ fontSize: 64, marginBottom: 16 }}>🚪</div>
-          <h2 style={{ fontSize: 22, fontWeight: 700, color: '#1f2937', marginBottom: 8 }}>
+          <h2 style={{ fontSize: 22, fontWeight: 700, color: '#7DD3FC', marginBottom: 8 }}>
             Salle introuvable
           </h2>
-          <p style={{ color: '#6b7280', fontSize: 15, marginBottom: 24 }}>
+          <p style={{ color: '#AAB5C8', fontSize: 15, marginBottom: 24 }}>
             Cette salle n'existe pas ou vous n'avez pas accès à ses équipements.
           </p>
           <button
@@ -94,7 +94,7 @@ export default function RoomEquipments() {
 
   if (error) {
     return (
-      <div style={{ minHeight: '100vh', background: '#f0f4f8' }}>
+      <div style={{ minHeight: '100vh', background: 'rgba(56,189,248,.16)' }}>
         <Navbar />
         <div className="dashboard" style={{ maxWidth: 860 }}>
           <div className="alert alert-error" role="alert">⚠️ {error}</div>
@@ -116,25 +116,25 @@ export default function RoomEquipments() {
   const outOfService = equipments.filter(e => !e.functional).length
 
   return (
-    <div style={{ minHeight: '100vh', background: '#f0f4f8' }}>
+    <div style={{ minHeight: '100vh', background: 'rgba(56,189,248,.16)' }}>
       <Navbar />
 
       <main className="dashboard" style={{ maxWidth: 860 }}>
 
         {/* Fil d'Ariane */}
-        <nav aria-label="Fil d'Ariane" style={{ marginBottom: 20, fontSize: 14, color: '#6b7280' }}>
-          <Link to="/rooms" style={{ color: '#2563eb', textDecoration: 'none' }}>Salles</Link>
+        <nav aria-label="Fil d'Ariane" style={{ marginBottom: 20, fontSize: 14, color: '#AAB5C8' }}>
+          <Link to="/rooms" style={{ color: '#7DD3FC', textDecoration: 'none' }}>Salles</Link>
           <span style={{ margin: '0 8px' }}>›</span>
-          <Link to={`/rooms/${id}`} style={{ color: '#2563eb', textDecoration: 'none' }}>
+          <Link to={`/rooms/${id}`} style={{ color: '#7DD3FC', textDecoration: 'none' }}>
             {room.roomNumber}
           </Link>
           <span style={{ margin: '0 8px' }}>›</span>
-          <span style={{ color: '#1f2937', fontWeight: 500 }}>Équipements</span>
+          <span style={{ color: '#7DD3FC', fontWeight: 500 }}>Équipements</span>
         </nav>
 
         {/* ── En-tête salle ── */}
         <div style={{
-          background: 'linear-gradient(135deg, #0f172a 0%, #1e40af 100%)',
+          background: 'linear-gradient(135deg, rgba(56,189,248,.26) 0%, rgba(167,139,250,.14) 100%)',
           borderRadius: 12, padding: '22px 28px', marginBottom: 24,
           display: 'flex', justifyContent: 'space-between', alignItems: 'center',
           flexWrap: 'wrap', gap: 12, color: 'white',
@@ -172,7 +172,7 @@ export default function RoomEquipments() {
         <div style={{ marginTop: 20, textAlign: 'center' }}>
           <Link
             to={`/rooms/${id}`}
-            style={{ fontSize: 14, color: '#6b7280', textDecoration: 'none' }}
+            style={{ fontSize: 14, color: '#AAB5C8', textDecoration: 'none' }}
           >
             ← Retour au détail de la salle
           </Link>

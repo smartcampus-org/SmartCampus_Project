@@ -25,6 +25,10 @@ public class EmailService {
     @Value("${app.email.enabled:false}")
     private boolean emailEnabled;
 
+    /** Sprint 4 — URL du frontend utilisée dans les liens des emails. */
+    @Value("${app.frontend.url:http://localhost:3000}")
+    private String frontendUrl = "http://localhost:3000";
+
     public EmailService(JavaMailSender mailSender) {
         this.mailSender = mailSender;
     }
@@ -35,11 +39,11 @@ public class EmailService {
      */
     public void sendPasswordResetEmail(String toEmail, String resetToken) {
         String subject = "[SmartCampus] Réinitialisation de votre mot de passe";
-        String resetLink = "http://localhost:8083/api/auth/reset-password?token=" + resetToken;
+        String resetLink = frontendUrl + "/reset-password?token=" + resetToken;
         String body = String.format(
                 "Bonjour,\n\n" +
                 "Vous avez demandé la réinitialisation de votre mot de passe SmartCampus.\n\n" +
-                "Cliquez sur le lien suivant (valable 15 minutes) :\n%s\n\n" +
+                "Cliquez sur le lien suivant (valable 30 minutes, usage unique) :\n%s\n\n" +
                 "Si vous n'êtes pas à l'origine de cette demande, ignorez cet e-mail.\n\n" +
                 "L'équipe SmartCampus",
                 resetLink
@@ -63,6 +67,49 @@ public class EmailService {
         );
 
         sendEmail(toEmail, subject, body);
+    }
+
+    /**
+     * RM-AUTH-03 — Lien d'activation d'un compte créé par l'Administrateur.
+     * L'utilisateur choisit lui-même son mot de passe (l'Admin ne le connaît jamais, RM-ADM-02).
+     */
+    public void sendAccountInvitationEmail(String toEmail, String firstName, String role,
+                                           String token, long validityHours) {
+        String link = frontendUrl + "/reset-password?token=" + token + "&invitation=1";
+        String body = String.format(
+                "Bonjour %s,\n\n" +
+                "L'administration de SmartCampus vous a créé un compte (rôle : %s).\n" +
+                "Identifiant : %s\n\n" +
+                "Pour activer votre compte, choisissez votre mot de passe avec le lien suivant " +
+                "(valable %d heures, usage unique) :\n%s\n\n" +
+                "Passé ce délai, utilisez « Mot de passe oublié ? » sur la page de connexion.\n\n" +
+                "L'équipe SmartCampus",
+                firstName, role, toEmail, validityHours, link
+        );
+        sendEmail(toEmail, "[SmartCampus] Activez votre compte", body);
+    }
+
+    /**
+     * Sprint 5 — D6 / RM-AUTH-16 — Lien de confirmation de l'adresse d'un compte Admin.
+     */
+    public void sendAdminVerificationEmail(String toEmail, String firstName, String token, long validityHours) {
+        String link = frontendUrl + "/verify-email?token=" + token;
+        String body = String.format(
+                "Bonjour %s,\n\n" +
+                "Un compte Administrateur SmartCampus a été créé avec cette adresse.\n" +
+                "Pour l'activer, confirmez votre adresse avec le lien suivant (valable %d heures, usage unique) :\n%s\n\n" +
+                "Si vous n'êtes pas à l'origine de cette inscription, ignorez cet e-mail : le compte restera inactif.\n\n" +
+                "L'équipe SmartCampus",
+                firstName, validityHours, link
+        );
+        sendEmail(toEmail, "[SmartCampus] Confirmez votre adresse Administrateur", body);
+    }
+
+    /**
+     * Notification générique (réservations, liste d'attente — décisions D2, D3, D5).
+     */
+    public void sendNotification(String toEmail, String subject, String body) {
+        sendEmail(toEmail, "[SmartCampus] " + subject, body);
     }
 
     /**

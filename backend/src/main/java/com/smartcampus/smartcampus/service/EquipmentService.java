@@ -6,6 +6,7 @@ import com.smartcampus.smartcampus.entity.Equipment;
 import com.smartcampus.smartcampus.entity.Room;
 import com.smartcampus.smartcampus.exception.EquipmentNotFoundException;
 import com.smartcampus.smartcampus.repository.EquipmentRepository;
+import com.smartcampus.smartcampus.repository.ProblemReportRepository;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,13 +21,16 @@ public class EquipmentService {
 
     private final EquipmentRepository equipmentRepository;
     private final RoomService         roomService;
+    private final ProblemReportRepository reportRepository;
 
     public EquipmentService(
             EquipmentRepository equipmentRepository,
-            RoomService roomService
+            RoomService roomService,
+            ProblemReportRepository reportRepository
     ) {
         this.equipmentRepository = equipmentRepository;
         this.roomService         = roomService;
+        this.reportRepository    = reportRepository;
     }
 
     // -------------------------------------------------------------------------
@@ -79,6 +83,8 @@ public class EquipmentService {
     public void delete(Long roomId, Long equipmentId) {
         Equipment equipment = getOrThrow(equipmentId);
         verifyBelongsToRoom(equipment, roomId);
+        // Sprint 4 — RM-REP-07 : les signalements qui visaient cet équipement gardent son nom.
+        reportRepository.detachEquipment(equipmentId);
         equipmentRepository.deleteById(equipmentId);
     }
 

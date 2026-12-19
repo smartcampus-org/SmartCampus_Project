@@ -6,6 +6,8 @@ export default function ResetPassword() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const token = searchParams.get('token') || ''
+  // RM-AUTH-03 — même écran pour l'activation d'un compte créé par l'Admin
+  const invitation = searchParams.get('invitation') === '1'
 
   const [form, setForm]       = useState({ token, newPassword: '', confirm: '' })
   const [error, setError]     = useState('')
@@ -36,14 +38,14 @@ export default function ResetPassword() {
       <div className="card">
         <div className="auth-logo">
           <div className="logo-icon">🔒</div>
-          <h1>Nouveau mot de passe</h1>
-          <p>Choisissez un mot de passe sécurisé</p>
+          <h1>{invitation ? 'Activer votre compte' : 'Nouveau mot de passe'}</h1>
+          <p>{invitation ? 'Choisissez votre mot de passe pour accéder à SmartCampus' : 'Choisissez un mot de passe sécurisé'}</p>
         </div>
 
         {success ? (
           <div>
             <div className="alert alert-success">
-              ✅ Mot de passe réinitialisé avec succès ! Redirection...
+              ✅ {invitation ? 'Compte activé ! Vous pouvez maintenant vous connecter.' : 'Mot de passe réinitialisé avec succès !'} Redirection...
             </div>
           </div>
         ) : (
@@ -52,26 +54,16 @@ export default function ResetPassword() {
 
             {!token && (
               <div className="alert alert-warning">
-                ⚠️ Token manquant. Utilisez le lien reçu par e-mail.
+                ⚠️ Lien incomplet. Utilisez le lien reçu par e-mail.
               </div>
             )}
 
-            <div className="form-group">
-              <label>Token de réinitialisation</label>
-              <input
-                type="text"
-                value={form.token}
-                onChange={e => setForm({ ...form, token: e.target.value })}
-                placeholder="Collez votre token ici"
-                required
-              />
-            </div>
 
             <div className="form-group">
               <label>Nouveau mot de passe</label>
               <input
                 type="password"
-                placeholder="Min. 8 car. avec majuscule, chiffre et symbole"
+                placeholder="Min. 8 car. avec majuscule, minuscule et chiffre"
                 value={form.newPassword}
                 onChange={e => setForm({ ...form, newPassword: e.target.value })}
                 required
@@ -95,7 +87,7 @@ export default function ResetPassword() {
 
             <button type="submit" className="btn btn-primary" disabled={loading || !token}>
               {loading && <span className="spinner" />}
-              {loading ? 'Enregistrement...' : 'Réinitialiser'}
+              {loading ? 'Enregistrement...' : (invitation ? 'Activer mon compte' : 'Réinitialiser')}
             </button>
 
             <div className="auth-footer" style={{ marginTop: 20 }}>

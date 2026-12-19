@@ -70,6 +70,7 @@ public class RoomCsvController {
                         .map(a -> a.getAuthority()).orElse("")
                 : "";
         List<Room> rooms = roomService.findAllForExport(role);
+        java.util.Set<Long> occupiedIds = roomService.occupiedRoomIds();
 
         try (PrintWriter writer = response.getWriter()) {
 
@@ -104,7 +105,7 @@ public class RoomCsvController {
                         safe(room.getFloor()),
                         safe(room.getCapacity()),
                         safe(room.getType()),
-                        safe(room.getStatus()),
+                        safe(RoomService.effectiveStatus(room, occupiedIds)),
                         safe(room.getDescription()),
                         escapeCsv(equipmentsSummary)
                 ));
