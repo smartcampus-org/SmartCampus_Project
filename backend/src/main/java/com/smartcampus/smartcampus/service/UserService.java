@@ -19,7 +19,7 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 /**
- * SC-15  — Inscription avec e-mail institutionnel (rôle automatique RM-AUTH-01)
+ * RM-AUTH-03 — Création des comptes par l'Administrateur uniquement (rôle suggéré RM-AUTH-01)
  * SC-17  — Réinitialisation de mot de passe (token 30 min, usage unique RM-AUTH-11)
  * SC-18  — Accès selon le rôle
  * SC-19  — Verrouillage temporaire 15 min après 5 échecs (RM-AUTH-09)
@@ -42,6 +42,8 @@ public class UserService {
     private final PasswordEncoder             passwordEncoder;
     private final EmailService                emailService;
     private final AuditService                auditService;
+    private SettingsService                   settingsService;
+    private EmailVerificationService          emailVerificationService;
 
     public UserService(
             UserRepository userRepository,
@@ -59,38 +61,77 @@ public class UserService {
         this.auditService    = auditService;
     }
 
-    // -------------------------------------------------------------------------
-    // SC-86 — Inscription
-    // -------------------------------------------------------------------------
-    @Transactional
-    public UserProfileResponse register(RegisterRequest request) {
+    /** Sprint 5 — RM-PARAM : domaines email réglables par l'Admin. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setSettingsService(@Lazy SettingsService settingsService) {
+        this.settingsService = settingsService;
+    }
 
-        if (userRepository.existsByEmail(request.email())) {
+    /** Sprint 5 — D6 : confirmation de l'adresse des comptes Admin. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setEmailVerificationService(@Lazy EmailVerificationService emailVerificationService) {
+        this.emailVerificationService = emailVerificationService;
+    }
+
+    // -------------------------------------------------------------------------
+    // RM-AUTH-03 — Création d'un compte par l'Administrateur (plus d'inscription publique)
+    // -------------------------------------------------------------------------
+
+    /** Durée de validité du lien d'activation envoyé au nouvel utilisateur. */
+    public static final long INVITATION_VALIDITY_HOURS = 72;
+
+    /**
+     * Crée un compte au nom de l'Administrateur.
+     * <ul>
+     *   <li>RM-AUTH-02 : le domaine de l'adresse doit être accepté.</li>
+     *   <li>RM-AUTH-01 : sans rôle choisi, le rôle est déduit du domaine.</li>
+     *   <li>RM-ADM-02 : l'Admin ne connaît jamais le mot de passe. Le compte reçoit un mot de passe
+     *       aléatoire inutilisable et un lien d'activation (72 h, usage unique) pour choisir le sien.</li>
+     * </ul>
+     */
+    @Transactional
+    public User createAccount(CreateUserRequest request, String actorEmail) {
+        String email = request.email().trim().toLowerCase(java.util.Locale.ROOT);
+        if (userRepository.existsByEmail(email)) {
             throw new EmailAlreadyUsedException();
         }
 
-        // RM-AUTH-01 — rôle attribué automatiquement selon le domaine email
-        String roleName = request.resolveRole();
+        java.util.Map<String, String> domains = settingsService != null
+                ? settingsService.emailDomains() : EmailDomainPolicy.DEFAULT_DOMAINS;
+        String suggested = EmailDomainPolicy.resolveRole(email, domains);          // RM-AUTH-02
+        String roleName  = request.role() != null && !request.role().isBlank()
+                ? request.role().trim().toUpperCase(java.util.Locale.ROOT) : suggested;
         Role role = roleRepository.findByName(roleName)
                 .orElseThrow(() -> new RoleNotFoundException(roleName));
 
         User user = new User();
-        user.setFirstName(request.firstName());
-        user.setLastName(request.lastName());
-        user.setEmail(request.email());
-        user.setPassword(passwordEncoder.encode(request.password()));
+        user.setFirstName(request.firstName().trim());
+        user.setLastName(request.lastName().trim());
+        user.setEmail(email);
+        user.setPassword(passwordEncoder.encode(UUID.randomUUID().toString()));
         user.setRole(role);
         user.setEnabled(true);
         user.setLocked(false);
         user.setFailedLoginAttempts(0);
-
+        // Le lien d'activation, reçu sur cette adresse, vaut confirmation de l'adresse (D6)
+        user.setEmailVerificationPending(false);
         userRepository.save(user);
-        emailService.sendWelcomeEmail(user.getEmail(), user.getFirstName());
 
-        auditService.log(AuditLog.REGISTER, user.getEmail(),
-                "Nouveau compte créé avec le rôle " + roleName, AuditLog.SUCCESS);
+        PasswordResetToken invitation = new PasswordResetToken();
+        invitation.setToken(UUID.randomUUID().toString());
+        invitation.setUser(user);
+        invitation.setExpiresAt(LocalDateTime.now().plusHours(INVITATION_VALIDITY_HOURS));
+        invitation.setUsed(false);
+        tokenRepository.save(invitation);
 
-        return toProfileResponse(user);
+        emailService.sendAccountInvitationEmail(user.getEmail(), user.getFirstName(), roleName,
+                invitation.getToken(), INVITATION_VALIDITY_HOURS);
+
+        auditService.log(AuditLog.USER_CREATED, user.getEmail(),
+                "Compte créé par " + actorEmail + " avec le rôle " + roleName
+                        + " — lien d'activation envoyé", AuditLog.SUCCESS,
+                null, "role=" + roleName + ", enabled=true");
+        return user;
     }
 
     // -------------------------------------------------------------------------
@@ -125,6 +166,7 @@ public class UserService {
             user.setFailedLoginAttempts(0);  // RM-AUTH-10
             user.setLocked(false);
             user.setLockedUntil(null);
+            user.setLastLoginAt(LocalDateTime.now());
             userRepository.save(user);
 
             if (!before.equals("attempts=0, locked=false")) {
@@ -233,7 +275,8 @@ public class UserService {
                 user.getFirstName(),
                 user.getLastName(),
                 user.getEmail(),
-                user.getRole().getName()
+                user.getRole().getName(),
+                user.isEmailVerificationPending()
         );
     }
 }
