@@ -13,9 +13,9 @@ const TYPES = [
   ['AUTRE', 'Autre'],
 ]
 
+// D1 — OCCUPEE est calculé à partir des réservations, il ne se saisit pas
 const STATUSES = [
   ['DISPONIBLE', 'Disponible'],
-  ['OCCUPEE', 'Occupée'],
   ['EN_MAINTENANCE', 'En maintenance'],
   ['DESACTIVEE', 'Désactivée'],
 ]
@@ -92,7 +92,7 @@ export default function RoomManage() {
   }
 
   if (fetching) return (
-    <div style={{ minHeight: '100vh', background: '#f0f4f8' }}>
+    <div style={{ minHeight: '100vh', background: 'rgba(56,189,248,.16)' }}>
       <Navbar />
       <div style={{ textAlign: 'center', padding: 80 }}>
         <div className="spinner" style={{ borderTopColor: 'var(--primary)', borderColor: 'var(--gray-200)', width: 36, height: 36 }} />
@@ -101,7 +101,7 @@ export default function RoomManage() {
   )
 
   return (
-    <div style={{ minHeight: '100vh', background: '#f0f4f8' }}>
+    <div style={{ minHeight: '100vh', background: 'rgba(56,189,248,.16)' }}>
       <Navbar />
       <main className="dashboard" style={{ maxWidth: 700 }}>
 
@@ -157,12 +157,16 @@ export default function RoomManage() {
                 </select>
               </div>
 
-              <div className="form-group">
-                <label>Statut</label>
-                <select name="status" value={form.status} onChange={handleChange}>
-                  {STATUSES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                </select>
-              </div>
+              {/* RG-PERS-03 — en modification, le statut se change depuis la fiche de la salle
+                  (« Changer le statut ») pour respecter les règles et l'historique */}
+              {!isEdit && (
+                <div className="form-group">
+                  <label>Statut initial</label>
+                  <select name="status" value={form.status} onChange={handleChange}>
+                    {STATUSES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                  </select>
+                </div>
+              )}
 
             </div>
 

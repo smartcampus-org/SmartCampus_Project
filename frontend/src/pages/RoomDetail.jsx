@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import Navbar from '../components/Navbar'
+import ReportProblemModal from '../components/ReportProblemModal'
 import { roomAPI, equipmentAPI, bookingAPI } from '../services/api'
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -13,28 +14,42 @@ function toDatetimeLocal(dt) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
-/** Renvoie la valeur minimale pour un datetime-local (maintenant arrondi à la prochaine heure) */
-function minDatetimeLocal() {
+/**
+ * Valeur minimale pour un datetime-local : prochaine heure pleine après {hoursAhead} h.
+ * D5 — un étudiant doit demander au moins 4 h avant le début.
+ */
+function minDatetimeLocal(hoursAhead = 0) {
   const d = new Date()
+  d.setHours(d.getHours() + hoursAhead)
   d.setMinutes(0, 0, 0)
   d.setHours(d.getHours() + 1)
   return toDatetimeLocal(d)
 }
 
 const STATUS_LABELS = {
-  DISPONIBLE:     { label: 'Disponible',    color: '#d1fae5', text: '#065f46' },
-  OCCUPEE:        { label: 'Occupée',       color: '#fef3c7', text: '#92400e' },
-  EN_MAINTENANCE: { label: 'Maintenance',   color: '#fee2e2', text: '#991b1b' },
-  DESACTIVEE:     { label: 'Désactivée',    color: '#f3f4f6', text: '#6b7280' },
+  DISPONIBLE:     { label: 'Disponible',    color: 'rgba(74,222,128,.16)', text: '#86EFAC' },
+  OCCUPEE:        { label: 'Occupée',       color: 'rgba(251,191,36,.16)', text: '#FCD34D' },
+  EN_MAINTENANCE: { label: 'Maintenance',   color: 'rgba(248,113,113,.16)', text: '#FCA5A5' },
+  DESACTIVEE:     { label: 'Désactivée',    color: 'rgba(255,255,255,.06)', text: '#AAB5C8' },
 }
 
-const ALL_STATUSES = ['DISPONIBLE', 'OCCUPEE', 'EN_MAINTENANCE', 'DESACTIVEE']
+// D1 — OCCUPEE est calculé à partir des réservations : il ne se choisit jamais à la main
+const EDITABLE_STATUSES = ['DISPONIBLE', 'EN_MAINTENANCE', 'DESACTIVEE']
+// D7 — seuls l'Étudiant, le Professeur et le Personnel réservent
+const BOOKING_ROLES = ['ETUDIANT', 'PROFESSEUR', 'PERSONNEL']
 
 export default function RoomDetail() {
   const { id } = useParams()
   const navigate = useNavigate()
   const user = (() => { try { return JSON.parse(localStorage.getItem('user')) } catch { return null } })()
-  const isAdmin = user?.role === 'ADMIN' || user?.role === 'PERSONNEL'
+  // D7 — le catalogue est géré par le Personnel uniquement
+  const isAdmin = user?.role === 'PERSONNEL'
+  const canBook = BOOKING_ROLES.includes(user?.role)
+  const isStudent = user?.role === 'ETUDIANT'
+  // Sprint 4 — SIGNAL : Étudiant et Professeur signalent un problème
+  const canReport = user?.role === 'ETUDIANT' || user?.role === 'PROFESSEUR'
+  const [showReport, setShowReport] = useState(false)
+  const [reportMsg,  setReportMsg]  = useState(null)
 
   const [room,    setRoom]    = useState(null)
   const [history, setHistory] = useState([])
@@ -53,7 +68,7 @@ export default function RoomDetail() {
   const [eqMsg,       setEqMsg]       = useState('')
 
   // Réservation (SC-123 / SC-127)
-  const minDt = minDatetimeLocal()
+  const minDt = minDatetimeLocal(isStudent ? 4 : 0)
   const [showBooking,     setShowBooking]     = useState(false)
   const [bookingForm,     setBookingForm]     = useState({ startTime: '', endTime: '', reason: '' })
   const [bookingMsg,      setBookingMsg]      = useState('')
@@ -63,6 +78,8 @@ export default function RoomDetail() {
   const [slotStatus,      setSlotStatus]      = useState(null) // null | 'checking' | 'available' | 'conflict'
   const [slotMessage,     setSlotMessage]     = useState('')
   const debounceRef = useRef(null)
+  // D2 — liste d'attente proposée quand le créneau est pris
+  const [waitlistOk,      setWaitlistOk]      = useState(false)
 
   useEffect(() => { load() }, [id])
 
@@ -87,7 +104,20 @@ export default function RoomDetail() {
     e.preventDefault()
     setStatusMsg('')
     try {
-      await roomAPI.changeStatus(id, statusForm)
+      try {
+        await roomAPI.changeStatus(id, statusForm)
+      } catch (err) {
+        // D1 — réservations futures : le Personnel doit confirmer leur annulation
+        if (err.response?.status === 409 && err.response?.data?.confirmationRequired) {
+          if (!window.confirm(err.response.data.message)) {
+            setStatusMsg('Erreur : changement de statut abandonné.')
+            return
+          }
+          await roomAPI.changeStatus(id, { ...statusForm, confirmCancellation: true })
+        } else {
+          throw err
+        }
+      }
       setStatusMsg('Statut mis à jour avec succès.')
       setShowStatus(false)
       setStatusForm({ newStatus: '', reason: '' })
@@ -170,14 +200,17 @@ export default function RoomDetail() {
     setBookingOk(false)
     setBookingLoading(true)
     try {
-      await bookingAPI.create({
+      const res = await bookingAPI.create({
         roomId:    parseInt(id),
         startTime: bookingForm.startTime,
         endTime:   bookingForm.endTime,
         reason:    bookingForm.reason || undefined,
       })
       setBookingOk(true)
-      setBookingMsg('Réservation créée avec succès ! Statut : En attente de confirmation.')
+      // D3 — Étudiant : en attente de validation ; Professeur / Personnel : confirmée
+      setBookingMsg(res.data.status === 'CONFIRMEE'
+        ? 'Réservation confirmée !'
+        : `Demande envoyée : elle attend la validation du Personnel (expire le ${new Date(res.data.expiresAt).toLocaleString('fr-FR')}).`)
       setBookingForm({ startTime: '', endTime: '', reason: '' })
       setSlotStatus(null)
       setShowBooking(false)
@@ -191,8 +224,30 @@ export default function RoomDetail() {
     }
   }
 
+  /** D2 — s'inscrire sur la liste d'attente du créneau saisi */
+  const handleJoinWaitlist = async () => {
+    setBookingMsg('')
+    setBookingLoading(true)
+    try {
+      const res = await bookingAPI.joinWaitlist({
+        roomId:    parseInt(id),
+        startTime: bookingForm.startTime,
+        endTime:   bookingForm.endTime,
+        reason:    bookingForm.reason || undefined,
+      })
+      setWaitlistOk(true)
+      setBookingOk(true)
+      setBookingMsg(`Vous êtes sur la liste d'attente${res.data.position ? ` (rang ${res.data.position})` : ''}. Vous serez prévenu par e-mail si le créneau se libère.`)
+    } catch (err) {
+      setBookingOk(false)
+      setBookingMsg(err.response?.data?.message || "Inscription sur la liste d'attente impossible.")
+    } finally {
+      setBookingLoading(false)
+    }
+  }
+
   if (loading) return (
-    <div style={{ minHeight: '100vh', background: '#f0f4f8' }}>
+    <div style={{ minHeight: '100vh', background: 'rgba(56,189,248,.16)' }}>
       <Navbar />
       <div style={{ textAlign: 'center', padding: 80 }}>
         <div className="spinner" style={{ borderTopColor: 'var(--primary)', borderColor: 'var(--gray-200)', width: 36, height: 36 }} />
@@ -201,7 +256,7 @@ export default function RoomDetail() {
   )
 
   if (error) return (
-    <div style={{ minHeight: '100vh', background: '#f0f4f8' }}>
+    <div style={{ minHeight: '100vh', background: 'rgba(56,189,248,.16)' }}>
       <Navbar />
       <div className="dashboard">
         <div className="alert alert-error">{error}</div>
@@ -210,10 +265,10 @@ export default function RoomDetail() {
     </div>
   )
 
-  const st = STATUS_LABELS[room.status] || { label: room.status, color: '#f3f4f6', text: '#374151' }
+  const st = STATUS_LABELS[room.status] || { label: room.status, color: 'rgba(255,255,255,.06)', text: '#7DD3FC' }
 
   return (
-    <div style={{ minHeight: '100vh', background: '#f0f4f8' }}>
+    <div style={{ minHeight: '100vh', background: 'rgba(56,189,248,.16)' }}>
       <Navbar />
       <main className="dashboard" style={{ maxWidth: 900 }}>
 
@@ -246,6 +301,27 @@ export default function RoomDetail() {
             </p>
           )}
 
+          {canReport && (
+            <div style={{ marginTop: 16 }}>
+              <button className="btn btn-outline" style={{ width: 'auto', padding: '9px 18px', fontSize: 14 }}
+                      onClick={() => { setReportMsg(null); setShowReport(true) }}>
+                ⚠️ Signaler un problème
+              </button>
+              {reportMsg && (
+                <div className="alert alert-success" style={{ marginTop: 12, marginBottom: 0 }}>
+                  {reportMsg} <Link to="/mes-signalements">Suivre mes signalements</Link>
+                </div>
+              )}
+            </div>
+          )}
+          {showReport && (
+            <ReportProblemModal
+              room={room}
+              onClose={() => setShowReport(false)}
+              onCreated={() => { setShowReport(false); setReportMsg('Merci, votre signalement a été transmis au Personnel.') }}
+            />
+          )}
+
           {isAdmin && (
             <div style={{ display: 'flex', gap: 10, marginTop: 20, flexWrap: 'wrap' }}>
               <Link to={`/rooms/${id}/edit`}>
@@ -270,7 +346,7 @@ export default function RoomDetail() {
                   <label>Nouveau statut</label>
                   <select value={statusForm.newStatus} onChange={e => setStatusForm({ ...statusForm, newStatus: e.target.value })} required>
                     <option value="">— Choisir —</option>
-                    {ALL_STATUSES.map(s => (
+                    {EDITABLE_STATUSES.filter(s => s !== room.status).map(s => (
                       <option key={s} value={s}>{STATUS_LABELS[s]?.label || s}</option>
                     ))}
                   </select>
@@ -293,22 +369,31 @@ export default function RoomDetail() {
           {statusMsg && <div className={`alert ${statusMsg.startsWith('Erreur') ? 'alert-error' : 'alert-success'}`} style={{ marginTop: 12, marginBottom: 0 }}>{statusMsg}</div>}
         </div>
 
-        {/* ── Réservation (SC-123) ── visible si salle DISPONIBLE ────────── */}
-        {room.status === 'DISPONIBLE' && (
+        {/* D10 — salle en maintenance : visible mais non réservable */}
+        {canBook && room.status === 'EN_MAINTENANCE' && (
+          <div className="alert alert-error" style={{ marginBottom: 20 }}>
+            🔧 Cette salle est en maintenance : elle ne peut pas être réservée pour le moment.
+          </div>
+        )}
+
+        {/* ── Réservation (SC-123) ── salle en service, occupée ou non (D1) ── */}
+        {canBook && (room.status === 'DISPONIBLE' || room.status === 'OCCUPEE') && (
           <div className="profile-card" style={{ marginBottom: 20 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: showBooking ? 16 : 0, borderBottom: showBooking ? '1px solid var(--gray-200)' : 'none', paddingBottom: showBooking ? 12 : 0 }}>
               <div>
                 <h2 style={{ margin: 0, border: 'none', padding: 0 }}>📅 Réserver cette salle</h2>
                 {!showBooking && (
                   <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--gray-500)' }}>
-                    Cette salle est disponible. Choisissez un créneau pour la réserver.
+                    {isStudent
+                      ? 'Choisissez un créneau au moins 4 h à l\'avance. Votre demande sera validée par le Personnel.'
+                      : 'Choisissez un créneau : votre réservation sera confirmée directement.'}
                   </p>
                 )}
               </div>
               <button
                 className={showBooking ? 'btn btn-outline' : 'btn btn-primary'}
                 style={{ width: 'auto', padding: '9px 18px', fontSize: 14 }}
-                onClick={() => { setShowBooking(!showBooking); setBookingMsg(''); setBookingOk(false) }}
+                onClick={() => { setShowBooking(!showBooking); setBookingMsg(''); setBookingOk(false); setWaitlistOk(false) }}
               >
                 {showBooking ? 'Annuler' : '+ Réserver'}
               </button>
@@ -332,6 +417,7 @@ export default function RoomDetail() {
                       onChange={e => {
                         const v = e.target.value
                         setBookingForm(f => ({ ...f, startTime: v }))
+                        setWaitlistOk(false)
                         checkSlotAvailability(v, bookingForm.endTime)
                       }}
                       required
@@ -346,6 +432,7 @@ export default function RoomDetail() {
                       onChange={e => {
                         const v = e.target.value
                         setBookingForm(f => ({ ...f, endTime: v }))
+                        setWaitlistOk(false)
                         checkSlotAvailability(bookingForm.startTime, v)
                       }}
                       required
@@ -364,11 +451,11 @@ export default function RoomDetail() {
                     marginBottom: 12,
                     fontSize: 13,
                     fontWeight: 600,
-                    background: slotStatus === 'available' ? '#d1fae5'
-                              : slotStatus === 'conflict'  ? '#fee2e2'
-                              : '#f0f4f8',
-                    color:      slotStatus === 'available' ? '#065f46'
-                              : slotStatus === 'conflict'  ? '#991b1b'
+                    background: slotStatus === 'available' ? 'rgba(74,222,128,.16)'
+                              : slotStatus === 'conflict'  ? 'rgba(248,113,113,.16)'
+                              : 'rgba(56,189,248,.16)',
+                    color:      slotStatus === 'available' ? '#86EFAC'
+                              : slotStatus === 'conflict'  ? '#FCA5A5'
                               : 'var(--gray-500)',
                     border: `1px solid ${
                               slotStatus === 'available' ? '#6ee7b7'
@@ -381,6 +468,20 @@ export default function RoomDetail() {
                      : '⏳'}
                     </span>
                     {slotStatus === 'checking' ? 'Vérification en cours...' : slotMessage}
+                  </div>
+                )}
+
+                {/* D2 — créneau pris : proposer la liste d'attente */}
+                {slotStatus === 'conflict' && !waitlistOk && (
+                  <div style={{ marginBottom: 12 }}>
+                    <button type="button" className="btn btn-outline" disabled={bookingLoading}
+                            style={{ width: 'auto', padding: '8px 16px', fontSize: 13 }}
+                            onClick={handleJoinWaitlist}>
+                      ⏳ M'inscrire sur la liste d'attente de ce créneau
+                    </button>
+                    <div style={{ fontSize: 12, color: 'var(--gray-500)', marginTop: 4 }}>
+                      Si le créneau se libère, il est attribué d'abord aux professeurs, puis aux étudiants, dans l'ordre d'inscription.
+                    </div>
                   </div>
                 )}
 
@@ -403,7 +504,9 @@ export default function RoomDetail() {
                     {bookingLoading ? '⏳ Envoi...' : '✅ Confirmer la réservation'}
                   </button>
                   <span style={{ fontSize: 12, color: 'var(--gray-400)' }}>
-                    La réservation sera créée avec le statut <strong>En attente</strong>.
+                    {isStudent
+                      ? <>La demande sera créée avec le statut <strong>En attente</strong> de validation.</>
+                      : <>La réservation sera <strong>confirmée</strong> directement.</>}
                   </span>
                 </div>
               </form>
@@ -477,7 +580,7 @@ export default function RoomDetail() {
                     {eq.notes && <span style={{ fontSize: 12, color: 'var(--gray-400)', marginLeft: 8 }}>· {eq.notes}</span>}
                   </div>
                   <span style={{ fontSize: 13, color: 'var(--gray-600)' }}>x{eq.quantity}</span>
-                  <span style={{ fontSize: 12, padding: '2px 10px', borderRadius: 20, background: eq.functional ? '#d1fae5' : '#fee2e2', color: eq.functional ? '#065f46' : '#991b1b', fontWeight: 600 }}>
+                  <span style={{ fontSize: 12, padding: '2px 10px', borderRadius: 20, background: eq.functional ? 'rgba(74,222,128,.16)' : 'rgba(248,113,113,.16)', color: eq.functional ? '#86EFAC' : '#FCA5A5', fontWeight: 600 }}>
                     {eq.functional ? 'OK' : 'HS'}
                   </span>
                   {isAdmin && (
