@@ -45,8 +45,9 @@ class RoomControllerIntegrationTest {
     @BeforeEach
     void setUp() {
         // Rôles
-        Role adminRole = roleRepository.findByName("ADMIN").orElseGet(() -> {
-            Role r = new Role(); r.setName("ADMIN"); return roleRepository.save(r);
+        // D7 — le catalogue est géré par le PERSONNEL (plus par l'Administrateur)
+        Role adminRole = roleRepository.findByName("PERSONNEL").orElseGet(() -> {
+            Role r = new Role(); r.setName("PERSONNEL"); return roleRepository.save(r);
         });
         Role etudiantRole = roleRepository.findByName("ETUDIANT").orElseGet(() -> {
             Role r = new Role(); r.setName("ETUDIANT"); return roleRepository.save(r);
@@ -261,12 +262,12 @@ class RoomControllerIntegrationTest {
     // =========================================================================
 
     @Test
-    @DisplayName("BACKEND 3 : DELETE /api/rooms/{id} → 200")
+    @DisplayName("BACKEND 3 / RM-ROOM-09 : DELETE /api/rooms/{id} → 200, la salle est désactivée (pas supprimée)")
     void delete_existing_returns200() throws Exception {
         mockMvc.perform(delete("/api/rooms/" + testRoom.getId())
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.message").value("Salle supprimée avec succès"));
+                .andExpect(jsonPath("$.message").value("Salle désactivée avec succès"));
     }
 
     // =========================================================================
@@ -370,5 +371,72 @@ class RoomControllerIntegrationTest {
                         .header("Authorization", "Bearer " + etudiantToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content", hasSize(0)));
+    }
+
+    // =========================================================================
+    // Décisions D1, D7, D10
+    // =========================================================================
+
+    private String realAdminToken() {
+        Role role = roleRepository.findByName("ADMIN").orElseGet(() -> {
+            Role r = new Role(); r.setName("ADMIN"); return roleRepository.save(r);
+        });
+        return jwtService.generateToken(buildUser("room.realadmin@smartcampus.ma", role));
+    }
+
+    @Test
+    @DisplayName("D10 : GET /api/rooms/{id} salle EN_MAINTENANCE → 200 pour étudiant (visible)")
+    void findById_maintenance_visibleForEtudiant() throws Exception {
+        testRoom.setStatus(RoomStatus.EN_MAINTENANCE);
+        roomRepository.save(testRoom);
+
+        mockMvc.perform(get("/api/rooms/" + testRoom.getId())
+                        .header("Authorization", "Bearer " + etudiantToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("EN_MAINTENANCE"));
+    }
+
+    @Test
+    @DisplayName("D7 : POST /api/rooms par l'Administrateur → 403")
+    void create_byAdmin_returns403() throws Exception {
+        String body = """
+                {"roomNumber":"X999","buildingId":%d,"floor":0,"capacity":10,"type":"SALLE_COURS"}
+                """.formatted(building.getId());
+        mockMvc.perform(post("/api/rooms")
+                        .header("Authorization", "Bearer " + realAdminToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("D7 : POST /api/bookings par l'Administrateur → 403")
+    void booking_byAdmin_returns403() throws Exception {
+        String body = """
+                {"roomId":%d,"startTime":"2099-01-10T10:00:00","endTime":"2099-01-10T12:00:00"}
+                """.formatted(testRoom.getId());
+        mockMvc.perform(post("/api/bookings")
+                        .header("Authorization", "Bearer " + realAdminToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("D3 : GET /api/bookings/pending par un étudiant → 403")
+    void pending_byEtudiant_returns403() throws Exception {
+        mockMvc.perform(get("/api/bookings/pending")
+                        .header("Authorization", "Bearer " + etudiantToken))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("D1 : PATCH status vers OCCUPEE → 409 (calculé, jamais saisi)")
+    void changeStatus_toOccupee_returns409() throws Exception {
+        mockMvc.perform(patch("/api/rooms/" + testRoom.getId() + "/status")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"newStatus\":\"OCCUPEE\"}"))
+                .andExpect(status().isConflict());
     }
 }
