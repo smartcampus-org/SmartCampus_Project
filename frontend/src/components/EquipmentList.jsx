@@ -151,7 +151,7 @@ export default function EquipmentList({ roomId, equipments: initial = [], canMut
           <>
             Voulez-vous vraiment supprimer <strong>{deleteTarget?.name}</strong> ?
             <br /><br />
-            <span style={{ fontSize: 13, color: '#dc2626' }}>
+            <span style={{ fontSize: 13, color: '#FCA5A5' }}>
               ⚠️ Cette action est irréversible.
             </span>
           </>
@@ -187,7 +187,7 @@ export default function EquipmentList({ roomId, equipments: initial = [], canMut
           style={{
             flex: 1, minWidth: 180,
             padding: '8px 14px',
-            border: '1.5px solid #e5e7eb',
+            border: '1.5px solid rgba(255,255,255,.14)',
             borderRadius: 8,
             fontSize: 14,
             outline: 'none',
@@ -201,10 +201,10 @@ export default function EquipmentList({ roomId, equipments: initial = [], canMut
           aria-label="Filtrer par état"
           style={{
             padding: '8px 14px',
-            border: '1.5px solid #e5e7eb',
+            border: '1.5px solid rgba(255,255,255,.14)',
             borderRadius: 8,
             fontSize: 14,
-            background: 'white',
+            background: 'rgba(255,255,255,.07)',
             cursor: 'pointer',
           }}
         >
@@ -253,7 +253,7 @@ export default function EquipmentList({ roomId, equipments: initial = [], canMut
           </p>
           {filterText || filterState ? (
             <button
-              style={{ marginTop: 10, fontSize: 13, color: '#2563eb', background: 'none', border: 'none', cursor: 'pointer', textDecoration: 'underline' }}
+              style={{ marginTop: 10, fontSize: 13, color: '#7DD3FC', background: 'none', border: 'none', cursor: 'pointer', textDecoration: 'underline' }}
               onClick={() => { setFilterText(''); setFilterState('') }}
             >
               Réinitialiser les filtres
@@ -303,9 +303,9 @@ function EquipmentRow({ equipment: eq, canMutate, onEdit, onDelete }) {
       style={{
         display: 'flex', alignItems: 'center', gap: 12,
         padding: '12px 16px',
-        background: hover ? '#f8fafc' : 'white',
+        background: hover ? 'rgba(56,189,248,.16)' : 'rgba(255,255,255,.07)',
         borderRadius: 10,
-        border: '1px solid #e5e7eb',
+        border: '1px solid rgba(255,255,255,.14)',
         transition: 'background 0.12s',
       }}
       onMouseOver={() => setHover(true)}
@@ -314,7 +314,7 @@ function EquipmentRow({ equipment: eq, canMutate, onEdit, onDelete }) {
       {/* Icône type */}
       <div style={{
         width: 40, height: 40, borderRadius: 8,
-        background: eq.functional ? '#dbeafe' : '#fee2e2',
+        background: eq.functional ? 'rgba(56,189,248,.16)' : 'rgba(248,113,113,.16)',
         display: 'flex', alignItems: 'center', justifyContent: 'center',
         fontSize: 18, flexShrink: 0,
       }}>
@@ -323,11 +323,11 @@ function EquipmentRow({ equipment: eq, canMutate, onEdit, onDelete }) {
 
       {/* Infos */}
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontWeight: 600, fontSize: 14, color: '#1f2937' }}>{eq.name}</div>
-        <div style={{ fontSize: 12, color: '#6b7280', marginTop: 2, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <div style={{ fontWeight: 600, fontSize: 14, color: '#7DD3FC' }}>{eq.name}</div>
+        <div style={{ fontSize: 12, color: '#AAB5C8', marginTop: 2, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <span style={{
-            background: '#f3f4f6', borderRadius: 6, padding: '1px 7px',
-            fontSize: 11, fontWeight: 500, color: '#374151',
+            background: 'rgba(255,255,255,.06)', borderRadius: 6, padding: '1px 7px',
+            fontSize: 11, fontWeight: 500, color: '#7DD3FC',
           }}>
             {eq.type}
           </span>
@@ -342,15 +342,15 @@ function EquipmentRow({ equipment: eq, canMutate, onEdit, onDelete }) {
       {/* Quantité + État */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
         <span style={{
-          fontSize: 13, fontWeight: 700, color: '#374151',
-          background: '#f3f4f6', borderRadius: 8, padding: '3px 10px',
+          fontSize: 13, fontWeight: 700, color: '#7DD3FC',
+          background: 'rgba(255,255,255,.06)', borderRadius: 8, padding: '3px 10px',
         }}>
           ×{eq.quantity}
         </span>
         <span style={{
           fontSize: 11, fontWeight: 700, padding: '3px 10px', borderRadius: 20,
-          background: eq.functional ? '#d1fae5' : '#fee2e2',
-          color:      eq.functional ? '#065f46' : '#991b1b',
+          background: eq.functional ? 'rgba(74,222,128,.16)' : 'rgba(248,113,113,.16)',
+          color:      eq.functional ? '#86EFAC' : '#FCA5A5',
           whiteSpace: 'nowrap',
         }}>
           {eq.functional ? '✓ OK' : '✗ HS'}
@@ -363,8 +363,8 @@ function EquipmentRow({ equipment: eq, canMutate, onEdit, onDelete }) {
           <ActionBtn
             label="Modifier"
             title="Modifier l'équipement"
-            color="#2563eb"
-            bg="#eff6ff"
+            color="#7DD3FC"
+            bg="rgba(56,189,248,.16)"
             onClick={onEdit}
           >
             ✏️
@@ -372,8 +372,8 @@ function EquipmentRow({ equipment: eq, canMutate, onEdit, onDelete }) {
           <ActionBtn
             label="Supprimer"
             title="Supprimer l'équipement"
-            color="#dc2626"
-            bg="#fef2f2"
+            color="#FCA5A5"
+            bg="rgba(248,113,113,.16)"
             onClick={onDelete}
           >
             🗑️

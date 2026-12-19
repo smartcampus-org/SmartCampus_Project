@@ -92,13 +92,13 @@ export default function StatusChangeModal({
       style={{
         position: 'fixed', inset: 0, zIndex: 1000,
         display: 'flex', alignItems: 'center', justifyContent: 'center',
-        background: 'rgba(0,0,0,0.5)',
+        background: 'rgba(4,8,20,0.65)', backdropFilter: 'blur(4px)',
         padding: 24,
       }}
       onClick={e => { if (e.target === e.currentTarget) onCancel() }}
     >
       <div style={{
-        background: 'white',
+        background: 'var(--glass-strong)', backdropFilter: 'var(--blur)', border: '1px solid var(--glass-border)',
         borderRadius: 16,
         padding: '28px 28px 24px',
         maxWidth: 500,
@@ -107,10 +107,10 @@ export default function StatusChangeModal({
       }}>
         {/* En-tête */}
         <div style={{ marginBottom: 20 }}>
-          <h2 id="status-modal-title" style={{ fontSize: 18, fontWeight: 700, color: '#1f2937', margin: '0 0 6px' }}>
+          <h2 id="status-modal-title" style={{ fontSize: 18, fontWeight: 700, color: '#7DD3FC', margin: '0 0 6px' }}>
             🔄 Changer le statut
           </h2>
-          <p style={{ fontSize: 14, color: '#6b7280', margin: 0 }}>
+          <p style={{ fontSize: 14, color: '#AAB5C8', margin: 0 }}>
             Salle <strong>{roomNumber}</strong> — statut actuel :&nbsp;
             <StatusBadge status={currentStatus} size="sm" />
           </p>
@@ -132,8 +132,8 @@ export default function StatusChangeModal({
                   display: 'flex', alignItems: 'flex-start', gap: 12,
                   padding: '12px 14px',
                   borderRadius: 10,
-                  border: `2px solid ${isActive ? '#2563eb' : '#e5e7eb'}`,
-                  background: isActive ? '#eff6ff' : isCurrent ? '#f9fafb' : 'white',
+                  border: `2px solid ${isActive ? '#7DD3FC' : 'rgba(255,255,255,.14)'}`,
+                  background: isActive ? 'rgba(56,189,248,.16)' : isCurrent ? 'rgba(56,189,248,.16)' : 'rgba(255,255,255,.07)',
                   cursor: 'pointer',
                   transition: 'border-color 0.15s, background 0.15s',
                 }}
@@ -144,19 +144,19 @@ export default function StatusChangeModal({
                   value={s.value}
                   checked={isActive}
                   onChange={() => { setSelected(s.value); setError('') }}
-                  style={{ marginTop: 3, accentColor: '#2563eb' }}
+                  style={{ marginTop: 3, accentColor: '#7DD3FC' }}
                   aria-label={s.label}
                 />
                 <div style={{ flex: 1 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <span style={{ fontSize: 15 }}>{s.icon}</span>
-                    <span style={{ fontWeight: 600, fontSize: 14, color: '#1f2937' }}>
+                    <span style={{ fontWeight: 600, fontSize: 14, color: '#7DD3FC' }}>
                       {s.label}
                     </span>
                     {isCurrent && (
                       <span style={{
                         fontSize: 10, fontWeight: 700, padding: '1px 7px',
-                        borderRadius: 10, background: '#dbeafe', color: '#1e40af',
+                        borderRadius: 10, background: 'rgba(56,189,248,.16)', color: '#7DD3FC',
                       }}>
                         ACTUEL
                       </span>
@@ -164,13 +164,13 @@ export default function StatusChangeModal({
                     {s.sensitive && (
                       <span style={{
                         fontSize: 10, fontWeight: 700, padding: '1px 7px',
-                        borderRadius: 10, background: '#fef3c7', color: '#92400e',
+                        borderRadius: 10, background: 'rgba(251,191,36,.16)', color: '#FCD34D',
                       }}>
                         ⚠️ SENSIBLE
                       </span>
                     )}
                   </div>
-                  <div style={{ fontSize: 12, color: '#6b7280', marginTop: 3 }}>{s.desc}</div>
+                  <div style={{ fontSize: 12, color: '#AAB5C8', marginTop: 3 }}>{s.desc}</div>
                 </div>
               </label>
             )
@@ -180,9 +180,9 @@ export default function StatusChangeModal({
         {/* Alerte statut sensible */}
         {isSensitive && !isUnchanged && (
           <div style={{
-            background: '#fffbeb', border: '1px solid #fde68a',
+            background: 'rgba(251,191,36,.16)', border: '1px solid rgba(251,191,36,.35)',
             borderRadius: 8, padding: '10px 14px',
-            fontSize: 13, color: '#92400e',
+            fontSize: 13, color: '#FCD34D',
             marginBottom: 14,
           }}>
             ⚠️ Ce changement affecte la visibilité de la salle.

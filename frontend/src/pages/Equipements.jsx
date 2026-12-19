@@ -16,8 +16,8 @@ function EqBadge({ functional }) {
   return (
     <span style={{
       fontSize: 11, fontWeight: 700, padding: '2px 10px', borderRadius: 20,
-      background: functional ? '#d1fae5' : '#fee2e2',
-      color:      functional ? '#065f46' : '#991b1b',
+      background: functional ? 'rgba(74,222,128,.16)' : 'rgba(248,113,113,.16)',
+      color:      functional ? '#86EFAC' : '#FCA5A5',
     }}>
       {functional ? '✅ OK' : '❌ HS'}
     </span>
@@ -234,7 +234,7 @@ export default function Equipements() {
 
   // ─────────────────────────────────────────────────────────────────────────
   return (
-    <div style={{ minHeight: '100vh', background: '#f0f4f8' }}>
+    <div style={{ minHeight: '100vh', background: 'rgba(56,189,248,.16)' }}>
       <Navbar />
 
       <main className="dashboard" style={{ maxWidth: 1100 }}>
@@ -325,8 +325,8 @@ export default function Equipements() {
                         justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
             {selectedRoom ? (
               <div style={{
-                padding: '8px 14px', background: '#eff6ff',
-                borderRadius: 8, fontSize: 13, color: '#1e40af', fontWeight: 500,
+                padding: '8px 14px', background: 'rgba(56,189,248,.16)',
+                borderRadius: 8, fontSize: 13, color: '#7DD3FC', fontWeight: 500,
               }}>
                 🚪 {selectedRoom.roomNumber}
                 {selectedRoom.name ? ` — ${selectedRoom.name}` : ''} ·{' '}
@@ -504,11 +504,11 @@ export default function Equipements() {
                 alignItems: 'center',
                 borderBottom: i < filtered.length - 1
                   ? '1px solid var(--gray-200)' : 'none',
-                background: i % 2 === 0 ? 'white' : '#fafafa',
+                background: i % 2 === 0 ? 'rgba(255,255,255,.07)' : 'rgba(255,255,255,.06)',
                 transition: 'background 0.1s',
               }}
-              onMouseOver={e => e.currentTarget.style.background = '#eff6ff'}
-              onMouseOut={e =>  e.currentTarget.style.background = i % 2 === 0 ? 'white' : '#fafafa'}
+              onMouseOver={e => e.currentTarget.style.background='rgba(56,189,248,.16)'}
+              onMouseOut={e =>  e.currentTarget.style.background = i % 2 === 0 ? 'rgba(255,255,255,.07)' : 'rgba(255,255,255,.06)'}
               >
                 {/* Colonne salle — visible uniquement en mode "tous" */}
                 {!selectedRoom && (

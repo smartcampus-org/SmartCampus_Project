@@ -4,10 +4,10 @@ import Navbar from '../components/Navbar'
 import { roomAPI, buildingAPI } from '../services/api'
 
 const STATUS_LABELS = {
-  DISPONIBLE:     { label: 'Disponible',    color: '#d1fae5', text: '#065f46' },
-  OCCUPEE:        { label: 'Occupée',       color: '#fef3c7', text: '#92400e' },
-  EN_MAINTENANCE: { label: 'Maintenance',   color: '#fee2e2', text: '#991b1b' },
-  DESACTIVEE:     { label: 'Désactivée',    color: '#f3f4f6', text: '#6b7280' },
+  DISPONIBLE:     { label: 'Disponible',    color: 'rgba(74,222,128,.16)', text: '#86EFAC' },
+  OCCUPEE:        { label: 'Occupée',       color: 'rgba(251,191,36,.16)', text: '#FCD34D' },
+  EN_MAINTENANCE: { label: 'Maintenance',   color: 'rgba(248,113,113,.16)', text: '#FCA5A5' },
+  DESACTIVEE:     { label: 'Désactivée',    color: 'rgba(255,255,255,.06)', text: '#AAB5C8' },
 }
 
 const TYPE_LABELS = {
@@ -23,7 +23,8 @@ const TYPE_LABELS = {
 export default function Rooms() {
   const navigate = useNavigate()
   const user = (() => { try { return JSON.parse(localStorage.getItem('user')) } catch { return null } })()
-  const isAdmin = user?.role === 'ADMIN' || user?.role === 'PERSONNEL'
+  // D7 — seul le Personnel gère le catalogue
+  const isAdmin = user?.role === 'PERSONNEL'
 
   const [rooms,     setRooms]     = useState([])
   const [buildings, setBuildings] = useState([])
@@ -118,7 +119,7 @@ export default function Rooms() {
   }
 
   return (
-    <div style={{ minHeight: '100vh', background: '#f0f4f8' }}>
+    <div style={{ minHeight: '100vh', background: 'rgba(56,189,248,.16)' }}>
       <Navbar />
 
       <main className="dashboard" style={{ maxWidth: 1100 }}>
@@ -223,7 +224,7 @@ export default function Rooms() {
         ) : (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 16, marginBottom: 24 }}>
             {rooms.map(room => {
-              const st = STATUS_LABELS[room.status] || { label: room.status, color: '#f3f4f6', text: '#374151' }
+              const st = STATUS_LABELS[room.status] || { label: room.status, color: 'rgba(255,255,255,.06)', text: '#7DD3FC' }
               return (
                 <div key={room.id} className="profile-card" style={{ padding: 20, marginBottom: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
