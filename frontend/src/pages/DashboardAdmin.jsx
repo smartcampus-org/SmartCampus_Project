@@ -1,22 +1,25 @@
 import { useState, useEffect } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import Navbar from '../components/Navbar'
-import { adminAPI, userAPI, roomAPI } from '../services/api'
+import AdminOverview from '../components/AdminOverview'
+import { userAPI, roomAPI } from '../services/api'
 
+// D7 — L'Administrateur supervise le système : il consulte le catalogue sans le gérer
+// (la gestion des salles, bâtiments et équipements revient au Personnel).
 const ACTIONS = [
-  { icon: '🚪', title: 'Catalogue des salles',   desc: 'Consulter et gérer toutes les salles',          path: '/rooms',      color: '#dbeafe', primary: true  },
-  { icon: '➕', title: 'Ajouter une salle',       desc: 'Créer une nouvelle salle dans le catalogue',     path: '/rooms/new',  color: '#d1fae5', primary: false },
-  { icon: '🏢', title: 'Gérer les bâtiments',     desc: 'Créer et modifier les bâtiments du campus',      path: '/buildings',  color: '#ede9fe', primary: false },
-  { icon: '🖥️', title: 'Gérer les équipements',  desc: 'Accéder aux équipements via la fiche d\'une salle', path: '/rooms',   color: '#f0f9ff', primary: false },
-  { icon: '👤', title: 'Mon profil',              desc: 'Consulter et modifier mes informations',          path: '/profile',   color: '#fef3c7', primary: false },
-  { icon: '📊', title: 'Statistiques',            desc: 'Taux d\'occupation et état du parc de salles',    path: '/rooms',     color: '#fce7f3', primary: false },
+  { icon: '👥', title: 'Utilisateurs et rôles',  desc: 'Ajouter des comptes, rôles, désactivation, déverrouillage', path: '/admin/users',   color: 'rgba(56,189,248,.16)', primary: true  },
+  { icon: '📊', title: 'Statistiques',            desc: 'Occupation, heures de pointe, demandes',          path: '/admin/stats',   color: 'rgba(56,189,248,.16)', primary: false },
+  { icon: '⚙️', title: 'Paramètres',              desc: 'Délais, quotas, domaines email acceptés',          path: '/admin/settings', color: 'rgba(255,255,255,.06)', primary: false },
+  { icon: '🛡️', title: 'Journal de sécurité',    desc: 'Filtrer les événements et exporter en CSV',      path: '/admin/journal', color: 'rgba(248,113,113,.16)', primary: false },
+  { icon: '🚪', title: 'Catalogue des salles',   desc: 'Consulter toutes les salles et leur statut',    path: '/rooms',         color: 'rgba(74,222,128,.16)', primary: false },
+  { icon: '🏢', title: 'Bâtiments',               desc: 'Consulter les bâtiments du campus',              path: '/buildings',     color: 'rgba(167,139,250,.16)', primary: false },
+  { icon: '👤', title: 'Mon profil',              desc: 'Consulter et modifier mes informations',          path: '/profile',       color: 'rgba(251,191,36,.16)', primary: false },
 ]
 
 export default function DashboardAdmin() {
   const navigate  = useNavigate()
   const [profile, setProfile]   = useState(null)
   const [stats,   setStats]     = useState({ total: 0, disponible: 0, maintenance: 0, desactivee: 0 })
-  const [apiMsg,  setApiMsg]    = useState('')
   const [loading, setLoading]   = useState(true)
 
   useEffect(() => { init() }, [])
@@ -50,15 +53,6 @@ export default function DashboardAdmin() {
     } catch { /* stats non critiques */ }
   }
 
-  const testAdminAccess = async () => {
-    try {
-      const res = await adminAPI.test()
-      setApiMsg(`✅ ${res.data}`)
-    } catch (err) {
-      setApiMsg(`❌ ${err.response?.data?.message || 'Accès refusé par le serveur'}`)
-    }
-  }
-
   const handleExport = async () => {
     try {
       const r = await roomAPI.exportCsv()
@@ -75,7 +69,7 @@ export default function DashboardAdmin() {
 
   if (loading) {
     return (
-      <div style={{ minHeight: '100vh', background: '#f0f4f8' }}>
+      <div style={{ minHeight: '100vh', background: 'rgba(56,189,248,.16)' }}>
         <Navbar />
         <div style={{ textAlign: 'center', padding: '80px 0', color: 'var(--gray-400)' }}>
           <div className="spinner" style={{ borderTopColor: 'var(--primary)', borderColor: 'var(--gray-200)', width: 36, height: 36 }} />
@@ -86,21 +80,21 @@ export default function DashboardAdmin() {
   }
 
   const STAT_CARDS = [
-    { icon: '🚪', label: 'Total salles',    value: stats.total,       color: '#dbeafe', text: '#1e40af' },
-    { icon: '✅', label: 'Disponibles',      value: stats.disponible,  color: '#d1fae5', text: '#065f46' },
-    { icon: '🔧', label: 'En maintenance',   value: stats.maintenance, color: '#fef3c7', text: '#92400e' },
-    { icon: '🔒', label: 'Désactivées',      value: stats.desactivee,  color: '#f3f4f6', text: '#374151' },
+    { icon: '🚪', label: 'Total salles',    value: stats.total,       color: 'rgba(56,189,248,.16)', text: '#7DD3FC' },
+    { icon: '✅', label: 'Disponibles',      value: stats.disponible,  color: 'rgba(74,222,128,.16)', text: '#86EFAC' },
+    { icon: '🔧', label: 'En maintenance',   value: stats.maintenance, color: 'rgba(251,191,36,.16)', text: '#FCD34D' },
+    { icon: '🔒', label: 'Désactivées',      value: stats.desactivee,  color: 'rgba(255,255,255,.06)', text: '#7DD3FC' },
   ]
 
   return (
-    <div style={{ minHeight: '100vh', background: '#f0f4f8' }}>
+    <div style={{ minHeight: '100vh', background: 'rgba(56,189,248,.16)' }}>
       <Navbar />
 
-      <main className="dashboard" style={{ maxWidth: 960 }}>
+      <main className="dashboard" style={{ maxWidth: 1100 }}>
 
         {/* Bannière admin */}
         <div style={{
-          background: 'linear-gradient(135deg, #1e3a8a 0%, #7c3aed 100%)',
+          background: 'linear-gradient(135deg, rgba(167,139,250,.26) 0%, rgba(167,139,250,.14) 100%)',
           borderRadius: 'var(--radius)',
           padding: '28px 32px',
           marginBottom: 28,
@@ -127,26 +121,17 @@ export default function DashboardAdmin() {
           </span>
         </div>
 
-        {/* Statistiques temps réel */}
-        <div style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
-          gap: 16,
-          marginBottom: 24,
-        }}>
+        {/* Sprint 5 — RM-STAT-06 : tableau de bord dynamique */}
+        <AdminOverview />
+
+        {/* Catalogue des salles (lecture) */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12, marginBottom: 24 }}>
           {STAT_CARDS.map((s, i) => (
-            <div key={i} style={{
-              background: s.color,
-              borderRadius: 'var(--radius)',
-              padding: '20px 24px',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 6,
-              boxShadow: 'var(--shadow)',
-            }}>
-              <span style={{ fontSize: 28 }}>{s.icon}</span>
-              <span style={{ fontSize: 28, fontWeight: 800, color: s.text }}>{s.value}</span>
-              <span style={{ fontSize: 13, color: s.text, fontWeight: 500 }}>{s.label}</span>
+            <div key={i} style={{ background: s.color, borderRadius: 'var(--radius)', padding: '14px 18px',
+                                  display: 'flex', alignItems: 'center', gap: 10, boxShadow: 'var(--shadow)' }}>
+              <span style={{ fontSize: 22 }}>{s.icon}</span>
+              <span style={{ fontSize: 22, fontWeight: 800, color: s.text }}>{s.value}</span>
+              <span style={{ fontSize: 12, color: s.text, fontWeight: 500 }}>{s.label}</span>
             </div>
           ))}
         </div>
@@ -164,7 +149,7 @@ export default function DashboardAdmin() {
                 <div
                   style={{
                     background: a.primary
-                      ? 'linear-gradient(135deg, #1e3a8a, #7c3aed)'
+                      ? 'linear-gradient(135deg, rgba(167,139,250,.26) 0%, rgba(167,139,250,.14) 100%)'
                       : a.color,
                     border: a.primary ? 'none' : '1px solid rgba(0,0,0,0.05)',
                     borderRadius: 12,
@@ -187,8 +172,8 @@ export default function DashboardAdmin() {
             <button
               onClick={handleExport}
               style={{
-                background: '#ecfdf5',
-                border: '1px solid #bbf7d0',
+                background: 'rgba(74,222,128,.16)',
+                border: '1px solid rgba(74,222,128,.35)',
                 borderRadius: 12,
                 padding: '20px 16px',
                 cursor: 'pointer',
@@ -205,36 +190,13 @@ export default function DashboardAdmin() {
           </div>
         </div>
 
-        {/* Test d'accès API */}
-        <div className="profile-card" style={{ marginBottom: 24 }}>
-          <h2>🔐 Vérification d'accès API</h2>
-          <p style={{ color: 'var(--gray-600)', fontSize: 14, marginBottom: 16 }}>
-            Teste que le backend accepte bien votre token ADMIN (endpoint <code>/api/admin/test</code>).
-          </p>
-          <button
-            className="btn btn-primary"
-            style={{ width: 'auto', padding: '10px 24px' }}
-            onClick={testAdminAccess}
-          >
-            🔐 Tester l'accès ADMIN
-          </button>
-          {apiMsg && (
-            <div
-              className={`alert ${apiMsg.startsWith('✅') ? 'alert-success' : 'alert-error'}`}
-              style={{ marginTop: 16, marginBottom: 0 }}
-            >
-              {apiMsg}
-            </div>
-          )}
-        </div>
-
         {/* Mon compte */}
         <div className="profile-card">
           <h2>👤 Mon compte</h2>
           <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
             <div style={{
               width: 56, height: 56, borderRadius: '50%',
-              background: 'linear-gradient(135deg, #1e3a8a, #7c3aed)',
+              background: 'linear-gradient(135deg, rgba(167,139,250,.26) 0%, rgba(167,139,250,.14) 100%)',
               display: 'flex', alignItems: 'center', justifyContent: 'center',
               color: 'white', fontWeight: 700, fontSize: 20,
             }}>
