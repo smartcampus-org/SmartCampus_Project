@@ -14,5 +14,8 @@ public interface EquipmentRepository extends JpaRepository<Equipment, Long> {
 
     List<Equipment> findByRoomIdAndFunctional(Long roomId, boolean functional);
 
+    /** Sprint 5 — Tableau de bord du Personnel : équipements hors service. */
+    long countByFunctionalFalse();
+
     boolean existsByIdAndRoomId(Long id, Long roomId);
 }
