@@ -1,0 +1,278 @@
+@startuml SmartCampus_DiagrammeDeClasses
+!pragma layout smetana
+title SmartCampus - Diagramme de classes (entités JPA)
+
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam linetype ortho
+skinparam class {
+  BackgroundColor #FDFDFD
+  BorderColor #2F4F6F
+  ArrowColor #2F4F6F
+}
+skinparam enum {
+  BackgroundColor #EEF4FA
+  BorderColor #2F4F6F
+}
+hide empty members
+
+package "Utilisateurs & sécurité" {
+  class User {
+    - id : Long
+    - firstName : String
+    - lastName : String
+    - email : String {unique}
+    - password : String
+    - enabled : boolean = true
+    - locked : boolean = false
+    - failedLoginAttempts : int = 0
+    - lockedUntil : LocalDateTime
+    - lastLoginAt : LocalDateTime
+    - sessionsInvalidatedAt : LocalDateTime
+    - emailVerificationPending : boolean = false
+    - createdAt : LocalDateTime
+    - updatedAt : LocalDateTime
+    # onCreate() : void <<PrePersist>>
+    # onUpdate() : void <<PreUpdate>>
+  }
+
+  class Role {
+    - id : Long
+    - name : String {unique}
+  }
+
+  class PasswordResetToken {
+    - id : Long
+    - token : String {unique}
+    - expiresAt : LocalDateTime
+    - used : boolean = false
+    - createdAt : LocalDateTime
+    + isExpired() : boolean
+    # onCreate() : void <<PrePersist>>
+  }
+
+  class EmailVerificationToken {
+    - id : Long
+    - tokenHash : String {unique}
+    - expiresAt : LocalDateTime
+    - usedAt : LocalDateTime
+    - createdAt : LocalDateTime
+  }
+
+  class Notification {
+    - id : Long
+    - type : NotificationType
+    - title : String
+    - message : String
+    - link : String
+    - read : boolean = false
+    - readAt : LocalDateTime
+    - createdAt : LocalDateTime
+    # onCreate() : void <<PrePersist>>
+  }
+}
+
+package "Patrimoine" {
+  class Building {
+    - id : Long
+    - name : String {unique}
+    - address : String
+    - floors : int = 0
+  }
+
+  class Room {
+    - id : Long
+    - roomNumber : String
+    - name : String
+    - floor : int = 0
+    - capacity : int
+    - type : RoomType = SALLE_COURS
+    - status : RoomStatus = DISPONIBLE
+    - description : String
+    - createdAt : LocalDateTime
+    - updatedAt : LocalDateTime
+    # onCreate() : void <<PrePersist>>
+    # onUpdate() : void <<PreUpdate>>
+  }
+  note bottom of Room : (roomNumber, building) unique
+
+  class Equipment {
+    - id : Long
+    - name : String
+    - type : String
+    - quantity : int = 1
+    - functional : boolean = true
+    - notes : String
+  }
+
+  class RoomStatusHistory {
+    - id : Long
+    - oldStatus : RoomStatus
+    - newStatus : RoomStatus
+    - changedBy : String
+    - reason : String
+    - changedAt : LocalDateTime
+    # onCreate() : void <<PrePersist>>
+  }
+
+  class ProblemReport {
+    - id : Long
+    - equipmentName : String
+    - equipmentMarkedBroken : boolean = false
+    - category : ReportCategory
+    - description : String
+    - status : ReportStatus = OUVERT
+    - staffComment : String
+    - handledBy : String
+    - maintenanceRequested : boolean = false
+    - createdAt : LocalDateTime
+    - updatedAt : LocalDateTime
+    - resolvedAt : LocalDateTime
+    # onCreate() : void <<PrePersist>>
+    # onUpdate() : void <<PreUpdate>>
+  }
+}
+
+package "Réservations" {
+  class Booking {
+    - id : Long
+    - startTime : LocalDateTime
+    - endTime : LocalDateTime
+    - status : BookingStatus = EN_ATTENTE
+    - reason : String
+    - decisionReason : String
+    - decidedBy : String
+    - decidedAt : LocalDateTime
+    - createdAt : LocalDateTime
+    - updatedAt : LocalDateTime
+    # onCreate() : void <<PrePersist>>
+    # onUpdate() : void <<PreUpdate>>
+  }
+
+  class WaitlistEntry {
+    - id : Long
+    - startTime : LocalDateTime
+    - endTime : LocalDateTime
+    - reason : String
+    - status : WaitlistStatus = ACTIVE
+    - bookingId : Long
+    - createdAt : LocalDateTime
+    # onCreate() : void <<PrePersist>>
+  }
+}
+
+package "Administration" {
+  class AuditLog {
+    - id : Long
+    - eventType : String
+    - email : String
+    - ipAddress : String
+    - details : String
+    - beforeState : String
+    - afterState : String
+    - outcome : String
+    - createdAt : LocalDateTime
+    + {static} LOGIN_SUCCESS, LOGIN_FAILURE, ... : String
+    + {static} SUCCESS, FAILURE : String
+    # onCreate() : void <<PrePersist>>
+  }
+
+  class AppSetting {
+    - key : String <<PK>>
+    - value : String
+    - updatedAt : LocalDateTime
+    - updatedBy : String
+  }
+}
+
+package "Énumérations" {
+  enum BookingStatus {
+    EN_ATTENTE
+    CONFIRMEE
+    REFUSEE
+    EXPIREE
+    ANNULEE
+    + blocksSlot() : boolean
+  }
+  enum WaitlistStatus {
+    ACTIVE
+    SERVIE
+    ANNULEE
+    EXPIREE
+  }
+  enum RoomStatus {
+    DISPONIBLE
+    OCCUPEE
+    EN_MAINTENANCE
+    DESACTIVEE
+  }
+  enum RoomType {
+    AMPHITHEATRE
+    SALLE_TP
+    SALLE_COURS
+    LABORATOIRE
+    SALLE_REUNION
+    BUREAU
+    AUTRE
+  }
+  enum ReportStatus {
+    OUVERT
+    EN_COURS
+    RESOLU
+    + canMoveTo(target : ReportStatus) : boolean
+  }
+  enum ReportCategory {
+    EQUIPEMENT
+    INFORMATIQUE_RESEAU
+    ELECTRICITE
+    CHAUFFAGE_CLIMATISATION
+    MOBILIER
+    PROPRETE
+    SECURITE
+    AUTRE
+  }
+  enum NotificationType {
+    BOOKING_CREATED
+    BOOKING_CONFIRMED
+    BOOKING_REJECTED
+    BOOKING_EXPIRED
+    BOOKING_CANCELLED
+    WAITLIST_SERVED
+    WAITLIST_CANCELLED
+    REPORT_STATUS_CHANGED
+    ROLE_CHANGED
+    ACCOUNT
+  }
+}
+
+' ===== Associations (navigabilité = sens du champ JPA) =====
+User "0..*" --> "1" Role : role
+PasswordResetToken "0..*" --> "1" User : user
+EmailVerificationToken "0..*" --> "1" User : user
+Notification "0..*" --> "1" User : user
+
+Building "1" *-- "0..*" Room : rooms / building
+Room "1" *-- "0..*" Equipment : equipments / room
+Room "1" *-- "0..*" RoomStatusHistory : statusHistory / room
+
+Booking "0..*" --> "1" User : user
+Booking "0..*" --> "1" Room : room
+WaitlistEntry "0..*" --> "1" User : user
+WaitlistEntry "0..*" --> "1" Room : room
+WaitlistEntry ..> Booking : bookingId\n(réf. par id)
+
+ProblemReport "0..*" --> "1" Room : room
+ProblemReport "0..*" --> "1" User : reporter
+ProblemReport "0..*" --> "0..1" Equipment : equipment
+
+' ===== Utilisation des énumérations =====
+Booking ..> BookingStatus
+WaitlistEntry ..> WaitlistStatus
+Room ..> RoomStatus
+Room ..> RoomType
+RoomStatusHistory ..> RoomStatus
+ProblemReport ..> ReportStatus
+ProblemReport ..> ReportCategory
+Notification ..> NotificationType
+
+@enduml

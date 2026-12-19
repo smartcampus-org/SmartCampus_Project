@@ -37,6 +37,22 @@ pipeline {
         }
 
         // ── 3. Tests unitaires (SC-96) ──────────────────
+        // Sprint 5 : MySqlContainerTest et RedisTokenBlacklistTest lancent un vrai
+        // MySQL 8.4 et un vrai Redis 7.4 via Testcontainers. L'agent Jenkins doit
+        // avoir accès à Docker (socket /var/run/docker.sock) ; sinon ces tests
+        // sont ignorés (pas en échec) et un avertissement est affiché.
+        stage('Docker Check') {
+            steps {
+                script {
+                    if (sh(returnStatus: true, script: 'docker info > /dev/null 2>&1') != 0) {
+                        echo "⚠️ Docker indisponible : les tests MySQL et Redis (Testcontainers) seront ignorés."
+                    } else {
+                        echo "Docker disponible : les tests MySQL et Redis seront exécutés."
+                    }
+                }
+            }
+        }
+
         stage('Unit Tests') {
             steps {
                 dir('backend') {
@@ -62,6 +78,17 @@ pipeline {
                 always {
                     junit allowEmptyResults: true,
                           testResults: 'backend/target/failsafe-reports/*.xml'
+                }
+            }
+        }
+
+        // ── 4 bis. Build du frontend (Sprint 5) ─────────
+        stage('Frontend Build') {
+            when { expression { sh(returnStatus: true, script: 'command -v npm > /dev/null') == 0 } }
+            steps {
+                dir('frontend') {
+                    sh 'npm ci'
+                    sh 'npm run build'
                 }
             }
         }

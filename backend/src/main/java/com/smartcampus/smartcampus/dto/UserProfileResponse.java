@@ -5,5 +5,7 @@ public record UserProfileResponse(
         String firstName,
         String lastName,
         String email,
-        String role
+        String role,
+        /** Sprint 5 — D6 : vrai si l'adresse doit encore être confirmée (compte Admin). */
+        boolean emailVerificationPending
 ) {}
