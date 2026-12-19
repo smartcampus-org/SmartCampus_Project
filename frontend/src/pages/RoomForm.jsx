@@ -191,12 +191,12 @@ export default function RoomForm() {
   // --- Rendu chargement initial (mode édition) ---
   if (initLoading) {
     return (
-      <div style={{ minHeight: '100vh', background: '#f0f4f8' }}>
+      <div style={{ minHeight: '100vh', background: 'rgba(56,189,248,.16)' }}>
         <Navbar />
         <div style={{ textAlign: 'center', padding: '80px 0', color: '#9ca3af' }}>
           <div
             className="spinner"
-            style={{ borderTopColor: '#2563eb', borderColor: '#e5e7eb', width: 40, height: 40, margin: '0 auto' }}
+            style={{ borderTopColor: '#7DD3FC', borderColor: 'rgba(255,255,255,.14)', width: 40, height: 40, margin: '0 auto' }}
             role="status"
             aria-label="Chargement"
           />
@@ -208,33 +208,33 @@ export default function RoomForm() {
 
   // --- Rendu principal ---
   return (
-    <div style={{ minHeight: '100vh', background: '#f0f4f8' }}>
+    <div style={{ minHeight: '100vh', background: 'rgba(56,189,248,.16)' }}>
       <Navbar />
 
       <main className="dashboard" style={{ maxWidth: 720 }}>
 
         {/* Fil d'Ariane */}
-        <nav aria-label="Fil d'Ariane" style={{ marginBottom: 20, fontSize: 14, color: '#6b7280' }}>
-          <Link to="/rooms" style={{ color: '#2563eb', textDecoration: 'none' }}>Salles</Link>
+        <nav aria-label="Fil d'Ariane" style={{ marginBottom: 20, fontSize: 14, color: '#AAB5C8' }}>
+          <Link to="/rooms" style={{ color: '#7DD3FC', textDecoration: 'none' }}>Salles</Link>
           {isEdit && id && (
             <>
               <span style={{ margin: '0 8px' }}>›</span>
-              <Link to={`/rooms/${id}`} style={{ color: '#2563eb', textDecoration: 'none' }}>Détail</Link>
+              <Link to={`/rooms/${id}`} style={{ color: '#7DD3FC', textDecoration: 'none' }}>Détail</Link>
             </>
           )}
           <span style={{ margin: '0 8px' }}>›</span>
-          <span style={{ color: '#1f2937', fontWeight: 500 }}>
+          <span style={{ color: '#7DD3FC', fontWeight: 500 }}>
             {isEdit ? 'Modifier' : 'Nouvelle salle'}
           </span>
         </nav>
 
         <div className="profile-card">
           {/* En-tête */}
-          <div style={{ marginBottom: 28, paddingBottom: 20, borderBottom: '1px solid #e5e7eb' }}>
-            <h1 style={{ fontSize: 22, fontWeight: 700, color: '#1f2937', margin: 0 }}>
+          <div style={{ marginBottom: 28, paddingBottom: 20, borderBottom: '1px solid rgba(255,255,255,.14)' }}>
+            <h1 style={{ fontSize: 22, fontWeight: 700, color: '#7DD3FC', margin: 0 }}>
               {isEdit ? '✏️ Modifier la salle' : '➕ Nouvelle salle'}
             </h1>
-            <p style={{ color: '#6b7280', fontSize: 14, marginTop: 6 }}>
+            <p style={{ color: '#AAB5C8', fontSize: 14, marginTop: 6 }}>
               {isEdit
                 ? 'Modifiez les informations de la salle ci-dessous.'
                 : 'Remplissez les informations pour créer une nouvelle salle.'}
@@ -387,17 +387,17 @@ export default function RoomForm() {
                 style={{
                   width: '100%',
                   padding: '12px 16px',
-                  border: `1.5px solid ${errors.description ? '#dc2626' : '#e5e7eb'}`,
+                  border: `1.5px solid ${errors.description ? 'rgba(248,113,113,.35)' : 'rgba(255,255,255,.14)'}`,
                   borderRadius: 8,
                   fontSize: 15,
-                  color: '#1f2937',
+                  color: '#7DD3FC',
                   resize: 'vertical',
                   outline: 'none',
                   fontFamily: 'inherit',
                   transition: 'border-color 0.2s',
                 }}
-                onFocus={e => { if (!errors.description) e.target.style.borderColor = '#2563eb' }}
-                onBlur={e  => { if (!errors.description) e.target.style.borderColor = '#e5e7eb' }}
+                onFocus={e => { if (!errors.description) e.target.style.borderColor='#7DD3FC' }}
+                onBlur={e  => { if (!errors.description) e.target.style.borderColor='rgba(255,255,255,.14)' }}
               />
               {errors.description && <span className="error-text">{errors.description}</span>}
             </Field>

@@ -6,7 +6,8 @@ import { buildingAPI } from '../services/api'
 export default function Buildings() {
   const navigate = useNavigate()
   const user = (() => { try { return JSON.parse(localStorage.getItem('user')) } catch { return null } })()
-  const isAdmin = user?.role === 'ADMIN' || user?.role === 'PERSONNEL'
+  // D7 — seul le Personnel gère le catalogue
+  const isAdmin = user?.role === 'PERSONNEL'
 
   const [buildings, setBuildings] = useState([])
   const [loading,   setLoading]   = useState(true)
@@ -91,7 +92,7 @@ export default function Buildings() {
   }
 
   return (
-    <div style={{ minHeight: '100vh', background: '#f0f4f8' }}>
+    <div style={{ minHeight: '100vh', background: 'rgba(56,189,248,.16)' }}>
       <Navbar />
       <main className="dashboard" style={{ maxWidth: 800 }}>
 

@@ -57,21 +57,21 @@ export default function RoomsExport() {
   }
 
   return (
-    <div style={{ minHeight: '100vh', background: '#f0f4f8' }}>
+    <div style={{ minHeight: '100vh', background: 'rgba(56,189,248,.16)' }}>
       <Navbar />
 
       <main className="dashboard" style={{ maxWidth: 760 }}>
 
         {/* Fil d'Ariane */}
-        <nav aria-label="Fil d'Ariane" style={{ marginBottom: 20, fontSize: 14, color: '#6b7280' }}>
-          <Link to="/rooms" style={{ color: '#2563eb', textDecoration: 'none' }}>Salles</Link>
+        <nav aria-label="Fil d'Ariane" style={{ marginBottom: 20, fontSize: 14, color: '#AAB5C8' }}>
+          <Link to="/rooms" style={{ color: '#7DD3FC', textDecoration: 'none' }}>Salles</Link>
           <span style={{ margin: '0 8px' }}>›</span>
-          <span style={{ color: '#1f2937', fontWeight: 500 }}>Export CSV</span>
+          <span style={{ color: '#7DD3FC', fontWeight: 500 }}>Export CSV</span>
         </nav>
 
         {/* ── En-tête ── */}
         <div style={{
-          background: 'linear-gradient(135deg, #064e3b 0%, #065f46 100%)',
+          background: 'linear-gradient(135deg, rgba(74,222,128,.26) 0%, rgba(167,139,250,.14) 100%)',
           borderRadius: 12, padding: '24px 28px', marginBottom: 24,
           color: 'white',
           display: 'flex', justifyContent: 'space-between',
@@ -104,7 +104,7 @@ export default function RoomsExport() {
             ⚠️ {exportError}
             <button
               onClick={() => setExportError('')}
-              style={{ marginLeft: 10, fontSize: 13, color: '#dc2626', background: 'none', border: 'none', cursor: 'pointer' }}
+              style={{ marginLeft: 10, fontSize: 13, color: '#FCA5A5', background: 'none', border: 'none', cursor: 'pointer' }}
               aria-label="Fermer l'alerte"
             >
               ✕
@@ -124,9 +124,9 @@ export default function RoomsExport() {
 
           {/* Info contenu */}
           <div style={{
-            background: '#f0fdf4', border: '1px solid #bbf7d0',
+            background: 'rgba(74,222,128,.16)', border: '1px solid rgba(74,222,128,.35)',
             borderRadius: 10, padding: '14px 18px', marginBottom: 20,
-            fontSize: 14, color: '#065f46',
+            fontSize: 14, color: '#86EFAC',
           }}>
             <strong>Contenu :</strong> Toutes les salles du campus avec leurs équipements associés.
             {role !== 'ETUDIANT' && (
@@ -137,9 +137,9 @@ export default function RoomsExport() {
           {/* Règle SC-21 */}
           {role === 'ETUDIANT' && (
             <div style={{
-              background: '#fef3c7', border: '1px solid #fde68a',
+              background: 'rgba(251,191,36,.16)', border: '1px solid rgba(251,191,36,.35)',
               borderRadius: 10, padding: '12px 16px', marginBottom: 20,
-              fontSize: 13, color: '#92400e',
+              fontSize: 13, color: '#FCD34D',
             }}>
               ⚠️ En tant qu'étudiant, les salles fermées sont automatiquement exclues de l'export.
             </div>
@@ -165,20 +165,20 @@ export default function RoomsExport() {
           <div style={{ overflowX: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
               <thead>
-                <tr style={{ background: '#f9fafb' }}>
+                <tr style={{ background: 'rgba(56,189,248,.16)' }}>
                   <th style={thStyle}>Colonne</th>
                   <th style={thStyle}>Description</th>
                 </tr>
               </thead>
               <tbody>
                 {CSV_COLUMNS.map((c, i) => (
-                  <tr key={c.col} style={{ background: i % 2 === 0 ? 'white' : '#fafafa' }}>
-                    <td style={{ ...tdStyle, fontWeight: 600, color: '#1f2937' }}>
-                      <code style={{ background: '#f3f4f6', padding: '1px 7px', borderRadius: 5, fontSize: 13 }}>
+                  <tr key={c.col} style={{ background: i % 2 === 0 ? 'rgba(255,255,255,.07)' : 'rgba(255,255,255,.06)' }}>
+                    <td style={{ ...tdStyle, fontWeight: 600, color: '#7DD3FC' }}>
+                      <code style={{ background: 'rgba(255,255,255,.06)', padding: '1px 7px', borderRadius: 5, fontSize: 13 }}>
                         {c.col}
                       </code>
                     </td>
-                    <td style={{ ...tdStyle, color: '#6b7280' }}>{c.desc}</td>
+                    <td style={{ ...tdStyle, color: '#AAB5C8' }}>{c.desc}</td>
                   </tr>
                 ))}
               </tbody>
@@ -194,9 +194,9 @@ export default function RoomsExport() {
               {exportHistory.map((e, i) => (
                 <div key={i} style={{
                   display: 'flex', alignItems: 'center', gap: 12,
-                  padding: '8px 14px', background: '#f0fdf4',
-                  borderRadius: 8, border: '1px solid #bbf7d0',
-                  fontSize: 13, color: '#065f46',
+                  padding: '8px 14px', background: 'rgba(74,222,128,.16)',
+                  borderRadius: 8, border: '1px solid rgba(74,222,128,.35)',
+                  fontSize: 13, color: '#86EFAC',
                 }}>
                   <span>✅</span>
                   <span>
@@ -211,7 +211,7 @@ export default function RoomsExport() {
 
         {/* Retour */}
         <div style={{ textAlign: 'center' }}>
-          <Link to="/rooms" style={{ fontSize: 14, color: '#6b7280', textDecoration: 'none' }}>
+          <Link to="/rooms" style={{ fontSize: 14, color: '#AAB5C8', textDecoration: 'none' }}>
             ← Retour au catalogue des salles
           </Link>
         </div>
@@ -226,13 +226,13 @@ const thStyle = {
   textAlign: 'left',
   fontSize: 12,
   fontWeight: 600,
-  color: '#6b7280',
+  color: '#AAB5C8',
   textTransform: 'uppercase',
   letterSpacing: '0.5px',
-  borderBottom: '1px solid #e5e7eb',
+  borderBottom: '1px solid rgba(255,255,255,.14)',
 }
 
 const tdStyle = {
   padding: '9px 14px',
-  borderBottom: '1px solid #f3f4f6',
+  borderBottom: '1px solid rgba(255,255,255,.14)',
 }

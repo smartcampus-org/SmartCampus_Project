@@ -34,22 +34,22 @@ export default function RoomSearchFilters({ filters, buildings, onChange, onRese
 
   return (
     <div style={{
-      background: 'white',
+      background: 'rgba(255,255,255,.07)',
       borderRadius: 12,
       padding: '20px 24px',
       boxShadow: '0 1px 3px rgba(0,0,0,0.08)',
-      border: '1px solid #e5e7eb',
+      border: '1px solid rgba(255,255,255,.14)',
       marginBottom: 24,
     }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-        <h2 style={{ fontSize: 16, fontWeight: 600, color: '#1f2937', margin: 0 }}>
+        <h2 style={{ fontSize: 16, fontWeight: 600, color: '#7DD3FC', margin: 0 }}>
           🔍 Recherche et filtres
         </h2>
         {hasActiveFilter && (
           <button
             onClick={onReset}
             style={{
-              fontSize: 13, color: '#6b7280', background: 'none',
+              fontSize: 13, color: '#AAB5C8', background: 'none',
               border: 'none', cursor: 'pointer', textDecoration: 'underline',
             }}
             aria-label="Réinitialiser les filtres"
@@ -66,7 +66,7 @@ export default function RoomSearchFilters({ filters, buildings, onChange, onRese
       }}>
         {/* Recherche textuelle */}
         <div className="form-group" style={{ marginBottom: 0 }}>
-          <label style={{ fontSize: 12, fontWeight: 500, color: '#6b7280', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+          <label style={{ fontSize: 12, fontWeight: 500, color: '#AAB5C8', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
             Mot-clé
           </label>
           <input
@@ -81,7 +81,7 @@ export default function RoomSearchFilters({ filters, buildings, onChange, onRese
 
         {/* Statut */}
         <div className="form-group" style={{ marginBottom: 0 }}>
-          <label style={{ fontSize: 12, fontWeight: 500, color: '#6b7280', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+          <label style={{ fontSize: 12, fontWeight: 500, color: '#AAB5C8', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
             Statut
           </label>
           <select
@@ -98,7 +98,7 @@ export default function RoomSearchFilters({ filters, buildings, onChange, onRese
 
         {/* Type */}
         <div className="form-group" style={{ marginBottom: 0 }}>
-          <label style={{ fontSize: 12, fontWeight: 500, color: '#6b7280', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+          <label style={{ fontSize: 12, fontWeight: 500, color: '#AAB5C8', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
             Type
           </label>
           <select
@@ -115,7 +115,7 @@ export default function RoomSearchFilters({ filters, buildings, onChange, onRese
 
         {/* Bâtiment */}
         <div className="form-group" style={{ marginBottom: 0 }}>
-          <label style={{ fontSize: 12, fontWeight: 500, color: '#6b7280', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+          <label style={{ fontSize: 12, fontWeight: 500, color: '#AAB5C8', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
             Bâtiment
           </label>
           <select
@@ -133,7 +133,7 @@ export default function RoomSearchFilters({ filters, buildings, onChange, onRese
 
         {/* Capacité minimale */}
         <div className="form-group" style={{ marginBottom: 0 }}>
-          <label style={{ fontSize: 12, fontWeight: 500, color: '#6b7280', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+          <label style={{ fontSize: 12, fontWeight: 500, color: '#AAB5C8', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
             Capacité min.
           </label>
           <input
