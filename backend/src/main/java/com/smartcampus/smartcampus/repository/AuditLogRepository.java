@@ -4,6 +4,7 @@ import com.smartcampus.smartcampus.entity.AuditLog;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -13,7 +14,7 @@ import java.util.List;
 /**
  * SC-94 / RM-SEC-05 — Accès au journal d'audit.
  */
-public interface AuditLogRepository extends JpaRepository<AuditLog, Long> {
+public interface AuditLogRepository extends JpaRepository<AuditLog, Long>, JpaSpecificationExecutor<AuditLog> {
 
     List<AuditLog> findByEmailOrderByCreatedAtDesc(String email);
 
@@ -49,4 +50,14 @@ public interface AuditLogRepository extends JpaRepository<AuditLog, Long> {
             """)
     long countRecentFailures(@Param("email") String email,
                              @Param("since") LocalDateTime since);
+
+    /** Sprint 4 — Journal de sécurité : types d'événements présents (liste du filtre). */
+    @Query("SELECT DISTINCT a.eventType FROM AuditLog a ORDER BY a.eventType")
+    List<String> findDistinctEventTypes();
+
+    /** Sprint 5 — Tableau de bord Admin : événements d'un type depuis une date. */
+    long countByEventTypeAndCreatedAtAfter(String eventType, LocalDateTime since);
+
+    /** Sprint 4 — Fiche utilisateur : dernières actions. */
+    List<AuditLog> findTop10ByEmailOrderByCreatedAtDesc(String email);
 }

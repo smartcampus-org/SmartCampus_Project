@@ -52,12 +52,12 @@ export default function Profile() {
 
   if (loading) return (
     <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-      <span className="spinner" style={{ borderTopColor: '#2563eb', borderColor: '#e5e7eb', width: 36, height: 36 }} />
+      <span className="spinner" style={{ borderTopColor: '#7DD3FC', borderColor: 'rgba(255,255,255,.14)', width: 36, height: 36 }} />
     </div>
   )
 
   return (
-    <div style={{ minHeight: '100vh', background: '#f0f4f8' }}>
+    <div style={{ minHeight: '100vh', background: 'rgba(56,189,248,.16)' }}>
       <Navbar />
 
       <div className="dashboard">
@@ -73,7 +73,7 @@ export default function Profile() {
             <div style={{ display: 'flex', alignItems: 'center', gap: 20, marginBottom: 28 }}>
               <div style={{
                 width: 72, height: 72, borderRadius: '50%',
-                background: 'linear-gradient(135deg, #2563eb, #7c3aed)',
+                background: 'linear-gradient(135deg, rgba(167,139,250,.26) 0%, rgba(167,139,250,.14) 100%)',
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
                 color: 'white', fontWeight: 700, fontSize: 28
               }}>
@@ -137,7 +137,7 @@ export default function Profile() {
               <label>Nouveau mot de passe</label>
               <input
                 type="password"
-                placeholder="Min. 8 car. avec majuscule, chiffre et symbole"
+                placeholder="Min. 8 car. avec majuscule, minuscule et chiffre"
                 value={pwdForm.newPassword}
                 onChange={e => setPwdForm({ ...pwdForm, newPassword: e.target.value })}
                 required
