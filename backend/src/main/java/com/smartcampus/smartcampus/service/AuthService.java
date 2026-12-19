@@ -5,6 +5,7 @@ import com.smartcampus.smartcampus.dto.LoginRequest;
 import com.smartcampus.smartcampus.entity.AuditLog;
 import com.smartcampus.smartcampus.entity.User;
 import com.smartcampus.smartcampus.exception.AccountLockedException;
+import com.smartcampus.smartcampus.exception.EmailNotVerifiedException;
 import com.smartcampus.smartcampus.exception.InvalidCredentialsException;
 import com.smartcampus.smartcampus.repository.UserRepository;
 
@@ -65,6 +66,14 @@ public class AuthService {
             auditService.log(AuditLog.LOGIN_FAILURE, request.email(),
                     "Mot de passe incorrect", AuditLog.FAILURE);
             throw new InvalidCredentialsException();
+        }
+
+        // Sprint 5 — D6 / RM-AUTH-16 : adresse Admin pas encore confirmée.
+        // Vérifié après le mot de passe pour ne rien révéler à un tiers (RM-AUTH-08).
+        if (user.isEmailVerificationPending()) {
+            auditService.log(AuditLog.LOGIN_FAILURE, request.email(),
+                    "Adresse Admin non confirmée", AuditLog.FAILURE);
+            throw new EmailNotVerifiedException();
         }
 
         // Connexion réussie

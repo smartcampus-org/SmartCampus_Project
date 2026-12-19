@@ -123,7 +123,31 @@
         <dependency>
             <groupId>org.springdoc</groupId>
             <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
-            <version>2.8.9</version>
+            <!-- Sprint 5 : 3.1.x est la ligne de springdoc compatible avec Spring Boot 4.1 (2.8.x vise Boot 3) -->
+            <version>3.1.1</version>
+        </dependency>
+
+        <!-- Sprint 5 — RM-AUTH-07 : liste des JWT révoqués partagée dans Redis (app.token-blacklist.store=redis) -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-redis</artifactId>
+        </dependency>
+
+        <!-- Sprint 5 — Tests sur un vrai MySQL 8.4 (Testcontainers, ignorés sans Docker) -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-testcontainers</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-mysql</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-junit-jupiter</artifactId>
+            <scope>test</scope>
         </dependency>
 
         <!-- SC-96/97 — Tests : H2 base en mémoire -->

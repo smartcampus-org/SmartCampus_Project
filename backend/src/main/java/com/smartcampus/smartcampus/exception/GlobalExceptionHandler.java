@@ -59,6 +59,13 @@ public class GlobalExceptionHandler {
                 .body(Map.of("message", ex.getMessage()));
     }
 
+    // Sprint 5 — D6 : adresse Admin non confirmée (mot de passe correct)
+    @ExceptionHandler(EmailNotVerifiedException.class)
+    public ResponseEntity<Map<String, Object>> handleEmailNotVerified(EmailNotVerifiedException ex) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(Map.of("message", ex.getMessage(), "emailVerificationRequired", true));
+    }
+
     // SC-88 — Token invalide ou expiré
     @ExceptionHandler(InvalidOrExpiredTokenException.class)
     public ResponseEntity<Map<String, String>> handleInvalidToken(
@@ -171,6 +178,57 @@ public class GlobalExceptionHandler {
             org.springframework.security.access.AccessDeniedException ex) {
         return ResponseEntity.status(HttpStatus.FORBIDDEN)
                 .body(Map.of("message", ex.getMessage()));
+    }
+
+    // D2 / D3 / D5 — Règle de réservation non respectée (délai, statut, liste d'attente)
+    @ExceptionHandler(BookingRuleException.class)
+    public ResponseEntity<Map<String, String>> handleBookingRule(BookingRuleException ex) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(Map.of("message", ex.getMessage()));
+    }
+
+    // D2 — Inscription en double sur la liste d'attente
+    @ExceptionHandler(WaitlistConflictException.class)
+    public ResponseEntity<Map<String, String>> handleWaitlistConflict(WaitlistConflictException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(Map.of("message", ex.getMessage()));
+    }
+
+    // D1 / RG-PERS-05 — Salle avec réservation en cours ou réservations futures
+    @ExceptionHandler(RoomHasBookingsException.class)
+    public ResponseEntity<Map<String, Object>> handleRoomHasBookings(RoomHasBookingsException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(Map.of("message", ex.getMessage(),
+                             "futureBookings", ex.getFutureBookings(),
+                             "confirmationRequired", ex.getFutureBookings() > 0));
+    }
+
+    // Sprint 4 — ADMIN — Action interdite (son propre rôle, dernier Admin…)
+    @ExceptionHandler(AdminActionNotAllowedException.class)
+    public ResponseEntity<Map<String, String>> handleAdminActionNotAllowed(AdminActionNotAllowedException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(Map.of("message", ex.getMessage()));
+    }
+
+    // Sprint 4 — SIGNAL — Doublon ou transition interdite
+    @ExceptionHandler(ReportConflictException.class)
+    public ResponseEntity<Map<String, String>> handleReportConflict(ReportConflictException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(Map.of("message", ex.getMessage()));
+    }
+
+    // Sprint 4 — SIGNAL / NOTIF — Ressource introuvable
+    @ExceptionHandler({ReportNotFoundException.class, NotificationNotFoundException.class})
+    public ResponseEntity<Map<String, String>> handleSprint4NotFound(RuntimeException ex) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(Map.of("message", ex.getMessage()));
+    }
+
+    // RG-SEC-03 — Paramètre invalide : 400 au lieu de 500
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<Map<String, String>> handleIllegalArgument(IllegalArgumentException ex) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(Map.of("message", ex.getMessage() != null ? ex.getMessage() : "Requête invalide"));
     }
 
     // Validation des champs (@Valid)

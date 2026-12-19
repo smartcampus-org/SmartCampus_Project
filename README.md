@@ -1,6 +1,6 @@
 ﻿# SmartCampus
 
-Plateforme de gestion universitaire — Spring Boot 4 · React 18 · MySQL 8 · JWT · Docker
+Plateforme de gestion universitaire — Spring Boot 4 · React 18 · MySQL 8 · JWT · Redis · Docker
 
 ---
 
@@ -54,7 +54,7 @@ Frontend disponible sur **http://localhost:3000**
 docker-compose up -d
 ```
 
-Lance : backend (8083) + MySQL (3306) + MailHog (8025)
+Lance : backend (8083) + MySQL (3306) + Redis (6379) + MailHog (8025). Dans Docker Compose, la liste noire des JWT est stockée dans Redis.
 
 ---
 
@@ -77,9 +77,9 @@ Lance : backend (8083) + MySQL (3306) + MailHog (8025)
 |---|---|
 | Page d'accueil | `/` |
 | Connexion | `/login` |
-| Inscription | `/register` |
 | Mot de passe oublié | `/forgot-password` |
-| Réinitialisation avec token | `/reset-password` |
+| Réinitialisation avec token / activation d'un compte créé par l'Admin | `/reset-password` |
+| Confirmation de l'adresse d'un compte Admin (Sprint 5) | `/verify-email?token=...` |
 
 ### 🛡️ ADMIN & 👨‍🏫 PERSONNEL
 
@@ -98,6 +98,16 @@ Lance : backend (8083) + MySQL (3306) + MailHog (8025)
 | Gérer les équipements | via `/rooms/:id` |
 | Gérer les bâtiments | `/buildings` |
 | Export CSV | `/rooms` → bouton |
+
+**Ajouts du Sprint 5**
+
+| Rôle | Fonctionnalité | Route |
+|---|---|---|
+| PERSONNEL | Tableau de bord du jour (demandes, planning, salles occupées, maintenance, signalements) | `/dashboard/personnel` |
+| PERSONNEL | Validation groupée des demandes (cases à cocher) | `/demandes-reservations` |
+| ADMIN | Tableau de bord (comptes, activité du jour, alertes de sécurité) | `/dashboard/admin` |
+| ADMIN | Statistiques (occupation, heures de pointe, parts confirmées/refusées/expirées) | `/admin/stats` |
+| ADMIN | Paramètres (délais, quotas, domaines email) | `/admin/settings` |
 
 ### 👨‍🔬 PROFESSEUR
 
@@ -138,7 +148,6 @@ http://localhost:8083/swagger-ui.html
 |---|---|---|---|
 | POST | `/api/auth/login` | Public | Connexion |
 | POST | `/api/auth/logout` | Authentifié | Déconnexion |
-| POST | `/api/auth/register` | Public | Inscription |
 | POST | `/api/auth/forgot-password` | Public | Mot de passe oublié |
 | POST | `/api/auth/reset-password` | Public | Réinitialisation |
 | GET | `/api/user/profile` | Authentifié | Mon profil |
@@ -161,20 +170,31 @@ http://localhost:8083/swagger-ui.html
 | PUT | `/api/buildings/{id}` | ADMIN/PERSONNEL | Modifier un bâtiment |
 | DELETE | `/api/buildings/{id}` | ADMIN/PERSONNEL | Supprimer un bâtiment |
 
+#### Ajouts du Sprint 5
+
+| Méthode | Route | Accès | Description |
+|---|---|---|---|
+| POST | `/api/auth/verify-email` | Public | Confirmer l'adresse d'un compte Admin |
+| POST | `/api/auth/resend-verification` | Public | Renvoyer le lien de confirmation |
+| GET | `/api/auth/email-domains` | Public | Domaines email acceptés |
+| GET | `/api/personnel/dashboard` | PERSONNEL | Tableau de bord du jour |
+| POST | `/api/bookings/bulk-decision` | PERSONNEL | Confirmer ou refuser jusqu'à 50 demandes |
+| GET / PUT | `/api/admin/settings` | ADMIN | Délais, quotas, domaines email (journalisé) |
+| GET | `/api/admin/stats?from=&to=` | ADMIN | Statistiques d'occupation et de demandes |
+| GET | `/api/admin/dashboard` | ADMIN | Comptes, activité du jour, alertes de sécurité |
+
+La liste complète et à jour est dans `docs/CDC.md` (section 9) et dans Swagger.
+
 ---
 
 ## Limites connues
 
-### Blacklist JWT en mémoire (SC-16)
+### Blacklist JWT (SC-16) — résolu au Sprint 5
 
-La révocation de token à la déconnexion est implémentée via un `ConcurrentHashMap` en mémoire dans `TokenBlacklistService`.
+`TokenBlacklistService` délègue à un stockage choisi par `APP_TOKEN_BLACKLIST_STORE` :
 
-**Deux limites à connaître :**
-
-1. **Perte au redémarrage** — les tokens révoqués sont perdus si l'application redémarre. Un utilisateur déconnecté peut réutiliser son ancien token jusqu'à son expiration naturelle (30 min).
-2. **Non partagé entre instances** — en déploiement multi-instance (scaling horizontal), un token révoqué sur une instance reste valide sur les autres.
-
-**Solution prévue (Sprint 5)** — migrer vers Redis ou une table BDD `invalidated_tokens(token_hash, expires_at)`.
+- `memory` (par défaut, développement et tests) : en mémoire, perdu au redémarrage ;
+- `redis` (production et Docker Compose) : partagé entre instances et conservé au redémarrage. Seule l'empreinte SHA-256 du token est stockée, avec une durée de vie égale au temps restant avant son expiration.
 
 ### Attribution des rôles (SC-15 / RM-AUTH-01)
 
@@ -191,6 +211,8 @@ Les rôles sont attribués automatiquement selon le domaine et le préfixe de l'
 | `professeur@smartcampus.ma` | PROFESSEUR (legacy) |
 | `xxx@smartcampus.ma` | ETUDIANT (legacy) |
 | Tout autre domaine | 400 Bad Request |
+
+Depuis le Sprint 5, l'Admin peut changer la liste des domaines et le rôle de chacun dans **Paramètres**. Un compte Admin doit confirmer son adresse par email avant de se connecter.
 
 ---
 
@@ -275,13 +297,15 @@ frontend/src/
 
 ## Sécurité
 
-- **JWT stateless** — token valide 1 heure, signé HS256
+- **JWT stateless** — signé HS256, durée réglée par `jwt.expiration` (24 h pour le moment), révoqué à la déconnexion (Redis en production)
 - **BCrypt** — hachage des mots de passe
-- **Verrouillage** — compte bloqué après 3 échecs de connexion consécutifs
-- **Reset token** — valable 15 minutes, usage unique
+- **Verrouillage** — compte bloqué 15 minutes après 5 échecs de connexion consécutifs
+- **Reset token** — valable 30 minutes, usage unique
 - **Messages génériques** — les erreurs ne révèlent jamais si un e-mail existe
-- **Domaine institutionnel** — inscription réservée à `@smartcampus.ma`
-- **SC-21** — les salles `EN_MAINTENANCE` et `DESACTIVEE` sont invisibles pour les étudiants et professeurs
+- **Domaines institutionnels** — liste réglable par l'Admin
+- **Comptes Admin** — adresse confirmée par email (lien 24 h) ; compte Admin principal créé au démarrage
+- **HTTPS** — profil `prod` : port 8443, redirection HTTP → HTTPS, en-tête HSTS
+- **D10** — les salles `DESACTIVEE` sont invisibles pour les étudiants et professeurs ; `EN_MAINTENANCE` est visible mais non réservable
 
 ---
 
@@ -294,6 +318,8 @@ cd backend
 
 Les tests utilisent H2 en mémoire — MySQL n'est pas requis.
 
+Quelques tests tournent aussi sur un vrai **MySQL 8.4** et un vrai **Redis 7.4** grâce à Testcontainers (`MySqlContainerTest`, `RedisTokenBlacklistTest`). Ils ont besoin de Docker (Docker Desktop sous Windows) ; sans Docker, ils sont ignorés et le reste passe.
+
 ---
 
 ## Variables d'environnement
@@ -302,8 +328,36 @@ Les tests utilisent H2 en mémoire — MySQL n'est pas requis.
 |---|---|
 | `DB_PASSWORD` | Mot de passe MySQL |
 | `JWT_SECRET` | Clé secrète JWT encodée en Base64 (min 32 chars) |
+| `APP_ADMIN_EMAIL` / `APP_ADMIN_PASSWORD` | Compte Admin principal créé au démarrage s'il n'existe pas (mot de passe fort exigé) |
+| `APP_ADMIN_FIRST_NAME` / `APP_ADMIN_LAST_NAME` | Nom du compte Admin principal (facultatif) |
+| `APP_DEMO_DATA` | `true` (défaut) crée les comptes et salles de test ; `false` en production |
+| `APP_TOKEN_BLACKLIST_STORE` | `memory` (défaut) ou `redis` |
+| `REDIS_HOST` / `REDIS_PORT` / `REDIS_PASSWORD` | Connexion Redis (défaut `localhost:6379`) |
+| `APP_REQUIRE_HTTPS` | `true` redirige HTTP vers HTTPS et ajoute HSTS (défaut `false`, `true` en `prod`) |
+| `SPRING_PROFILES_ACTIVE` | `prod` pour la mise en production |
+| `SSL_KEYSTORE_PATH` / `SSL_KEYSTORE_PASSWORD` / `SSL_KEY_ALIAS` / `SSL_ENABLED` | Certificat HTTPS (profil `prod`) |
+| `DB_URL` / `DB_USERNAME` | Base MySQL (profil `prod`) |
+| `MAIL_HOST` / `MAIL_PORT` / `MAIL_USERNAME` / `MAIL_PASSWORD` | Serveur d'emails réel (profil `prod`) |
+| `SWAGGER_ENABLED` | `true` pour garder Swagger en production (désactivé par défaut) |
 
-Copier `.env.example` en `.env` et remplir les valeurs.
+Ces variables peuvent aussi être mises dans un fichier `.env` au format `CLE=valeur`, placé dans le dossier d'où l'application est lancée (`backend/`) : il est lu au démarrage. Ne jamais le committer.
+
+---
+
+## Mise en production (Sprint 5)
+
+1. **Certificat HTTPS.** Pour un essai, créer un certificat auto-signé :
+
+   ```powershell
+   keytool -genkeypair -alias smartcampus -keyalg RSA -keysize 2048 -validity 365 `
+     -storetype PKCS12 -keystore smartcampus.p12 -dname "CN=smartcampus.local"
+   ```
+
+   En vrai déploiement, utiliser un certificat d'une autorité (Let's Encrypt par exemple), ou terminer le TLS sur un proxy (Nginx, Traefik) et lancer l'application avec `SSL_ENABLED=false` : l'en-tête `X-Forwarded-Proto` est pris en compte.
+
+2. **Variables.** `SPRING_PROFILES_ACTIVE=prod`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET`, `SSL_KEYSTORE_PATH=file:/chemin/smartcampus.p12`, `SSL_KEYSTORE_PASSWORD`, `REDIS_HOST`, `APP_ADMIN_EMAIL`, `APP_ADMIN_PASSWORD`, et les variables `MAIL_*`.
+
+3. **Lancer.** L'application écoute en HTTPS sur le port 8443. Aucune donnée de démonstration n'est créée ; le compte Admin principal l'est au premier démarrage. Se connecter avec ce compte, puis régler les délais, quotas et domaines dans **Paramètres**.
 
 ---
 
