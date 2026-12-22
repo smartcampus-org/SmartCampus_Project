@@ -1,0 +1,43 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: smartcampus
+  labels:
+    app: smartcampus
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: smartcampus
+  template:
+    metadata:
+      labels:
+        app: smartcampus
+    spec:
+      containers:
+        - name: smartcampus
+          # Image locale construite par docker-compose (build: ./backend)
+          image: smartcampus_project-app:latest
+          # Image locale => Minikube ne doit PAS essayer de la télécharger depuis Docker Hub
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 8083
+          # Variables non sensibles (ConfigMap) + sensibles (Secret)
+          envFrom:
+            - configMapRef:
+                name: smartcampus-config
+            - secretRef:
+                name: smartcampus-secret
+          # Sondes de santé (TCP : Spring Actuator absent du projet)
+          readinessProbe:
+            tcpSocket:
+              port: 8083
+            initialDelaySeconds: 100
+            periodSeconds: 10
+            failureThreshold: 5
+          livenessProbe:
+            tcpSocket:
+              port: 8083
+            initialDelaySeconds: 120
+            periodSeconds: 15
+            failureThreshold: 5
