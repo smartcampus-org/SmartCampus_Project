@@ -1,0 +1,15 @@
+# ============================================================
+# TP5 — Service MySQL : exposition INTERNE (ClusterIP) du port 3306
+# Le backend le joint via jdbc:mysql://mysql:3306/... (voir configmap.yaml)
+# ============================================================
+apiVersion: v1
+kind: Service
+metadata:
+  name: mysql
+spec:
+  type: ClusterIP
+  selector:
+    app: mysql
+  ports:
+    - port: 3306
+      targetPort: 3306

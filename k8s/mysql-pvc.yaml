@@ -1,0 +1,14 @@
+# ============================================================
+# TP5 — PersistentVolumeClaim : stockage persistant MySQL (1Gi)
+# Les données survivent au redémarrage / suppression du pod MySQL.
+# ============================================================
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: mysql-data
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
