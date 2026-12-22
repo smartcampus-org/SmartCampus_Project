@@ -1,0 +1,15 @@
+# ============================================================
+# TP5 — Service frontend : ClusterIP port 80
+# Accès local : kubectl port-forward svc/frontend 8085:80
+# ============================================================
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+spec:
+  type: ClusterIP
+  selector:
+    app: frontend
+  ports:
+    - port: 80
+      targetPort: 80

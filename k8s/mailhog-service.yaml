@@ -1,0 +1,20 @@
+# ============================================================
+# TP5 — Service MailHog : SMTP 1025 (utilisé par le backend)
+# et Web 8025 (interface de visualisation des emails)
+# Accès local : kubectl port-forward svc/mailhog 8026:8025
+# ============================================================
+apiVersion: v1
+kind: Service
+metadata:
+  name: mailhog
+spec:
+  type: ClusterIP
+  selector:
+    app: mailhog
+  ports:
+    - name: smtp
+      port: 1025
+      targetPort: 1025
+    - name: http
+      port: 8025
+      targetPort: 8025
