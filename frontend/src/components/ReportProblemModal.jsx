@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { equipmentAPI, reportAPI } from '../services/api'
 import { REPORT_CATEGORIES } from '../utils/labels'
 
@@ -43,12 +44,18 @@ export default function ReportProblemModal({ room, onClose, onCreated }) {
     }
   }
 
-  return (
-    <div role="dialog" aria-modal="true" style={{
-      position: 'fixed', inset: 0, zIndex: 1000, display: 'flex', alignItems: 'center',
-      justifyContent: 'center', background: 'rgba(4,8,20,0.65)', backdropFilter: 'blur(4px)', padding: 24,
-    }}>
-      <form onSubmit={submit} className="profile-card" style={{ width: '100%', maxWidth: 520, background: 'var(--glass-strong)' }}>
+  // Rendu via un portal dans <body> : sinon la modale hérite du contexte
+  // d'empilement de la carte « verre » parente (backdrop-filter) et passe
+  // derrière la navbar et les autres cartes.
+  return createPortal(
+    <div role="dialog" aria-modal="true"
+      onClick={e => { if (e.target === e.currentTarget && !busy) onClose?.() }}
+      style={{
+        position: 'fixed', inset: 0, zIndex: 10000, display: 'flex',
+        justifyContent: 'center', alignItems: 'flex-start', overflowY: 'auto',
+        background: 'rgba(4,8,20,0.65)', backdropFilter: 'blur(4px)', padding: 24,
+      }}>
+      <form onSubmit={submit} className="profile-card" style={{ width: '100%', maxWidth: 520, margin: 'auto', background: 'var(--glass-strong)' }}>
         <h3 style={{ fontSize: 18, fontWeight: 700, marginBottom: 4 }}>⚠️ Signaler un problème</h3>
         <p style={{ fontSize: 13, color: 'var(--gray-500)', marginBottom: 16 }}>
           Salle {room.roomNumber}. Le Personnel sera prévenu et vous serez notifié de l'avancement.
@@ -92,6 +99,7 @@ export default function ReportProblemModal({ room, onClose, onCreated }) {
           </button>
         </div>
       </form>
-    </div>
+    </div>,
+    document.body
   )
 }
