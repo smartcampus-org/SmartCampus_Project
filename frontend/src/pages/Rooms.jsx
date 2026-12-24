@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import Navbar from '../components/Navbar'
 import { roomAPI, buildingAPI } from '../services/api'
 
@@ -35,10 +35,25 @@ export default function Rooms() {
   const [totalElements, setTotalElements] = useState(0)
   const [deleteMsg, setDeleteMsg] = useState('')
 
+  // Filtre bâtiment transmis par l'URL (ex. /rooms?buildingId=3 depuis la page Bâtiments)
+  const [searchParams, setSearchParams] = useSearchParams()
+  const urlBuildingId = searchParams.get('buildingId') || ''
+
   const [filters, setFilters] = useState({
-    keyword: '', status: '', type: '', buildingId: '', minCapacity: ''
+    keyword: '', status: '', type: '', buildingId: urlBuildingId, minCapacity: ''
   })
-  const [applied, setApplied] = useState({})
+  const [applied, setApplied] = useState(urlBuildingId ? { buildingId: urlBuildingId } : {})
+
+  // Si l'URL change (navigation, retour arrière), on resynchronise le filtre bâtiment
+  useEffect(() => {
+    setFilters(f => (f.buildingId === urlBuildingId ? f : { ...f, buildingId: urlBuildingId }))
+    setApplied(a => ((a.buildingId || '') === urlBuildingId ? a : { ...a, buildingId: urlBuildingId }))
+    setPage(0)
+  }, [urlBuildingId])
+
+  const activeBuilding = applied.buildingId
+    ? buildings.find(b => String(b.id) === String(applied.buildingId))
+    : null
 
   useEffect(() => {
     buildingAPI.findAll()
@@ -83,12 +98,21 @@ export default function Rooms() {
     e.preventDefault()
     setPage(0)
     setApplied({ ...filters })
+    setSearchParams(filters.buildingId ? { buildingId: filters.buildingId } : {})
   }
 
   const handleReset = () => {
     setFilters({ keyword: '', status: '', type: '', buildingId: '', minCapacity: '' })
     setApplied({})
     setPage(0)
+    setSearchParams({})
+  }
+
+  const clearBuildingFilter = () => {
+    setFilters(f => ({ ...f, buildingId: '' }))
+    setApplied(a => ({ ...a, buildingId: '' }))
+    setPage(0)
+    setSearchParams({})
   }
 
   const handleDelete = async (id, name) => {
@@ -208,6 +232,23 @@ export default function Rooms() {
             </div>
           </form>
         </div>
+
+        {/* Filtre bâtiment actif */}
+        {applied.buildingId && (
+          <div className="alert alert-success" style={{ marginBottom: 16, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+            <span>
+              🏢 Salles du bâtiment <strong>{activeBuilding ? activeBuilding.name : `#${applied.buildingId}`}</strong>
+            </span>
+            <button
+              type="button"
+              onClick={clearBuildingFilter}
+              className="btn btn-outline"
+              style={{ width: 'auto', padding: '6px 14px', fontSize: 13 }}
+            >
+              ✕ Afficher toutes les salles
+            </button>
+          </div>
+        )}
 
         {/* Liste */}
         {error && <div className="alert alert-error">{error}</div>}
