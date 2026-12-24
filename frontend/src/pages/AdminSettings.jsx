@@ -99,7 +99,7 @@ export default function AdminSettings() {
         ))}
 
         {settings.length > 0 && (
-          <div className="profile-card" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', position: 'sticky', bottom: 12, zIndex: 5, background: 'var(--glass-strong)' }}>
+          <div className="profile-card" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', background: 'var(--glass-strong)' }}>
             <input value={reason} maxLength={200} onChange={e => setReason(e.target.value)}
                    placeholder="Motif (facultatif, noté dans le journal)"
                    style={{ flex: '1 1 260px', padding: '8px 10px', borderRadius: 8, border: '1px solid var(--gray-300)' }} />
