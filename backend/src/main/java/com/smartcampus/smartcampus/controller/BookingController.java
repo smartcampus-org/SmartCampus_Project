@@ -237,9 +237,12 @@ public class BookingController {
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime startTime,
 
             @Parameter(description = "Fin du créneau (ISO 8601)", example = "2026-12-20T11:00:00", required = true)
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime endTime
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime endTime,
+
+            Authentication authentication
     ) {
-        return ResponseEntity.ok(bookingService.checkAvailability(roomId, startTime, endTime));
+        String email = authentication != null ? authentication.getName() : null;
+        return ResponseEntity.ok(bookingService.checkAvailability(roomId, startTime, endTime, email));
     }
 
     // =========================================================================
