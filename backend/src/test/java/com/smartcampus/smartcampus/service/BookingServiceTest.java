@@ -121,6 +121,92 @@ class BookingServiceTest {
 
     // =========================================================================
     @Nested
+    @DisplayName("Priorité enseignant sur les demandes étudiantes en attente")
+    class TeacherPriority {
+
+        private Booking pendingStudentOn(BookingRequest req) {
+            Booking b = booking(etudiant, BookingStatus.EN_ATTENTE, req.startTime());
+            when(bookingRepository.findBlocking(eq(10L), any(), any(), isNull())).thenReturn(List.of(b));
+            return b;
+        }
+
+        @Test
+        @DisplayName("Un professeur prend le créneau : la demande étudiante est refusée et l'étudiant notifié")
+        void professor_preemptsPendingStudentRequest() {
+            BookingRequest req = slotIn(48, 2);
+            Booking pending = pendingStudentOn(req);
+
+            BookingResponse res = service.create(req, professeur.getEmail());
+
+            assertThat(res.status()).isEqualTo(BookingStatus.CONFIRMEE);
+            assertThat(pending.getStatus()).isEqualTo(BookingStatus.REFUSEE);
+            assertThat(pending.getDecisionReason()).isEqualTo(BookingService.PRIORITY_REASON);
+            assertThat(pending.getDecidedBy()).isEqualTo(professeur.getEmail());
+            verify(notificationService).notify(eq(etudiant), eq(NotificationType.BOOKING_REJECTED),
+                    anyString(), contains("priorité"), anyString());
+        }
+
+        @Test
+        @DisplayName("Le Personnel est aussi prioritaire (comme pour la liste d'attente D2)")
+        void staff_preemptsPendingStudentRequest() {
+            BookingRequest req = slotIn(48, 2);
+            Booking pending = pendingStudentOn(req);
+
+            assertThat(service.create(req, personnel.getEmail()).status()).isEqualTo(BookingStatus.CONFIRMEE);
+            assertThat(pending.getStatus()).isEqualTo(BookingStatus.REFUSEE);
+        }
+
+        @Test
+        @DisplayName("Un étudiant ne passe pas devant un autre étudiant → 409")
+        void student_cannotPreemptStudent() {
+            BookingRequest req = slotIn(48, 2);
+            Booking pending = pendingStudentOn(req);
+
+            assertThatThrownBy(() -> service.create(req, etudiant.getEmail()))
+                    .isInstanceOf(BookingConflictException.class);
+            assertThat(pending.getStatus()).isEqualTo(BookingStatus.EN_ATTENTE);
+        }
+
+        @Test
+        @DisplayName("Une réservation étudiante déjà CONFIRMEE n'est jamais retirée → 409")
+        void confirmedStudentBooking_isKept() {
+            BookingRequest req = slotIn(48, 2);
+            Booking confirmed = booking(etudiant, BookingStatus.CONFIRMEE, req.startTime());
+            when(bookingRepository.findBlocking(eq(10L), any(), any(), isNull())).thenReturn(List.of(confirmed));
+
+            assertThatThrownBy(() -> service.create(req, professeur.getEmail()))
+                    .isInstanceOf(BookingConflictException.class);
+            assertThat(confirmed.getStatus()).isEqualTo(BookingStatus.CONFIRMEE);
+        }
+
+        @Test
+        @DisplayName("Créneau pris à la fois par une demande étudiante et un enseignant → 409, rien n'est refusé")
+        void mixedBlocking_refusesWithoutTouchingRequests() {
+            BookingRequest req = slotIn(48, 2);
+            Booking pending = booking(etudiant, BookingStatus.EN_ATTENTE, req.startTime());
+            Booking prof = booking(personnel, BookingStatus.CONFIRMEE, req.startTime());
+            when(bookingRepository.findBlocking(eq(10L), any(), any(), isNull())).thenReturn(List.of(pending, prof));
+
+            assertThatThrownBy(() -> service.create(req, professeur.getEmail()))
+                    .isInstanceOf(BookingConflictException.class);
+            assertThat(pending.getStatus()).isEqualTo(BookingStatus.EN_ATTENTE);
+        }
+
+        @Test
+        @DisplayName("Vérification du créneau : disponible pour un professeur, pris pour un étudiant")
+        void availability_dependsOnRole() {
+            BookingRequest req = slotIn(48, 2);
+            pendingStudentOn(req);
+
+            assertThat(service.checkAvailability(10L, req.startTime(), req.endTime(), professeur.getEmail())
+                    .available()).isTrue();
+            assertThat(service.checkAvailability(10L, req.startTime(), req.endTime(), etudiant.getEmail())
+                    .available()).isFalse();
+        }
+    }
+
+    // =========================================================================
+    @Nested
     @DisplayName("Création (D3, D5, D7, D10)")
     class Creation {
 
@@ -189,7 +275,8 @@ class BookingServiceTest {
         @Test
         @DisplayName("Chevauchement avec une réservation active → 409")
         void overlap_isRefused() {
-            when(bookingRepository.existsConflict(eq(10L), any(), any(), isNull())).thenReturn(true);
+            Booking taken = booking(personnel, BookingStatus.CONFIRMEE, LocalDateTime.now().plusHours(48));
+            when(bookingRepository.findBlocking(eq(10L), any(), any(), isNull())).thenReturn(List.of(taken));
             assertThatThrownBy(() -> service.create(slotIn(48, 2), professeur.getEmail()))
                     .isInstanceOf(BookingConflictException.class);
         }
