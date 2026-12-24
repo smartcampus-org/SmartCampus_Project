@@ -89,6 +89,29 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
             @Param("endTime")   java.time.LocalDateTime endTime,
             @Param("excludeId") Long excludeId);
 
+    /**
+     * Priorité enseignant — réservations EN_ATTENTE ou CONFIRMEE qui chevauchent le créneau,
+     * avec leur propriétaire et son rôle (pour savoir si elles peuvent céder la place).
+     */
+    @Query("""
+        SELECT b FROM Booking b
+        JOIN FETCH b.user u
+        LEFT JOIN FETCH u.role
+        JOIN FETCH b.room
+        WHERE b.room.id = :roomId
+          AND b.status IN (
+              com.smartcampus.smartcampus.entity.BookingStatus.EN_ATTENTE,
+              com.smartcampus.smartcampus.entity.BookingStatus.CONFIRMEE)
+          AND (:excludeId IS NULL OR b.id <> :excludeId)
+          AND b.startTime < :endTime
+          AND b.endTime   > :startTime
+        """)
+    java.util.List<Booking> findBlocking(
+            @Param("roomId")    Long roomId,
+            @Param("startTime") java.time.LocalDateTime startTime,
+            @Param("endTime")   java.time.LocalDateTime endTime,
+            @Param("excludeId") Long excludeId);
+
     // =========================================================================
     // D1 — Occupation calculée (plus de statut OCCUPEE enregistré)
     // =========================================================================

@@ -90,7 +90,9 @@ public class BookingService {
      *   <li>D7 : l'Administrateur ne réserve pas (403)</li>
      *   <li>Salle visible (D10 : DESACTIVEE → 404 pour Étudiant/Professeur) et en service (400)</li>
      *   <li>D5 : un Étudiant demande au moins 4 h avant le début (400)</li>
-     *   <li>Aucun chevauchement avec une réservation EN_ATTENTE ou CONFIRMEE (409)</li>
+     *   <li>Aucun chevauchement avec une réservation EN_ATTENTE ou CONFIRMEE (409), sauf priorité
+     *       enseignant : un Professeur ou le Personnel prend la place des demandes étudiantes
+     *       encore EN_ATTENTE, qui sont refusées automatiquement</li>
      *   <li>D3 : Étudiant → EN_ATTENTE ; Professeur / Personnel → CONFIRMEE</li>
      * </ol>
      */
@@ -108,9 +110,7 @@ public class BookingService {
         ensureMaxDuration(role, request.startTime(), request.endTime());
         ensureQuotas(user, role, now);
 
-        if (bookingRepository.existsConflict(room.getId(), request.startTime(), request.endTime(), null)) {
-            throw new BookingConflictException();
-        }
+        claimSlot(room.getId(), request.startTime(), request.endTime(), role, email, now);
 
         Booking booking = new Booking();
         booking.setUser(user);
@@ -606,6 +606,16 @@ public class BookingService {
     @Transactional(readOnly = true)
     public SlotAvailabilityResponse checkAvailability(
             Long roomId, LocalDateTime startTime, LocalDateTime endTime) {
+        return checkAvailability(roomId, startTime, endTime, null);
+    }
+
+    /**
+     * Variante qui tient compte du rôle : pour un Professeur ou le Personnel, un créneau pris
+     * seulement par des demandes étudiantes EN_ATTENTE est disponible (priorité enseignant).
+     */
+    @Transactional(readOnly = true)
+    public SlotAvailabilityResponse checkAvailability(
+            Long roomId, LocalDateTime startTime, LocalDateTime endTime, String email) {
 
         Room room = roomRepository.findById(roomId)
                 .orElseThrow(() -> new RoomNotFoundException(roomId));
@@ -618,7 +628,17 @@ public class BookingService {
                             + " » n'est pas réservable (statut : " + room.getStatus() + ").");
         }
 
-        boolean conflict = bookingRepository.existsConflict(roomId, startTime, endTime, null);
+        String role = email == null ? ROLE_ETUDIANT
+                : userRepository.findByEmail(email).map(BookingService::roleOf).orElse(ROLE_ETUDIANT);
+        List<Booking> blocking = bookingRepository.findBlocking(roomId, startTime, endTime, null);
+        boolean conflict = !blocking.isEmpty()
+                && (isStudent(role) || !blocking.stream().allMatch(BookingService::yieldsToTeacher));
+
+        if (!conflict && !blocking.isEmpty()) {
+            return new SlotAvailabilityResponse(true, roomId, startTime, endTime,
+                    "Ce créneau est demandé par un étudiant (en attente de validation). "
+                            + "En tant qu'enseignant, vous êtes prioritaire : sa demande sera refusée.");
+        }
 
         return new SlotAvailabilityResponse(
                 !conflict,
@@ -638,6 +658,51 @@ public class BookingService {
         if (start == null || end == null || !start.isBefore(end)) {
             throw new BookingRuleException("La date de début doit être antérieure à la date de fin.");
         }
+    }
+
+    /** Motif enregistré sur une demande étudiante qui cède sa place à un enseignant. */
+    static final String PRIORITY_REASON =
+            "Créneau attribué en priorité à un enseignant.";
+
+    /**
+     * Vérifie que le créneau est libre pour ce rôle (priorité enseignant).
+     * <ul>
+     *   <li>Créneau libre : rien à faire.</li>
+     *   <li>Professeur ou Personnel, et le créneau n'est pris que par des demandes étudiantes
+     *       encore EN_ATTENTE : ces demandes sont refusées (motif {@link #PRIORITY_REASON})
+     *       et leurs auteurs notifiés.</li>
+     *   <li>Sinon (Étudiant, réservation CONFIRMEE, demande d'un enseignant) : 409.</li>
+     * </ul>
+     */
+    private void claimSlot(Long roomId, LocalDateTime start, LocalDateTime end,
+                           String role, String email, LocalDateTime now) {
+        List<Booking> blocking = bookingRepository.findBlocking(roomId, start, end, null);
+        if (blocking.isEmpty()) return;
+        if (isStudent(role) || !blocking.stream().allMatch(BookingService::yieldsToTeacher)) {
+            throw new BookingConflictException();
+        }
+        for (Booking b : blocking) {
+            b.setStatus(BookingStatus.REFUSEE);
+            b.setDecidedBy(email);
+            b.setDecidedAt(now);
+            b.setDecisionReason(PRIORITY_REASON);
+            bookingRepository.save(b);
+
+            auditService.log("BOOKING_PREEMPTED", email,
+                    "Demande #" + b.getId() + " refusée (priorité enseignant) — salle "
+                            + b.getRoom().getRoomNumber(),
+                    AuditLog.SUCCESS, "status=EN_ATTENTE", "status=REFUSEE");
+
+            notify(b.getUser(), NotificationType.BOOKING_REJECTED, "Votre demande de réservation est refusée",
+                    "Votre demande pour la salle " + describe(b) + " a été refusée : le créneau a été "
+                            + "attribué en priorité à un enseignant. Vous pouvez choisir un autre créneau "
+                            + "ou vous inscrire sur la liste d'attente.");
+        }
+    }
+
+    /** Une demande cède sa place à un enseignant si elle est EN_ATTENTE et vient d'un Étudiant. */
+    static boolean yieldsToTeacher(Booking b) {
+        return b.getStatus() == BookingStatus.EN_ATTENTE && isStudent(roleOf(b.getUser()));
     }
 
     private User getUser(String email) {
