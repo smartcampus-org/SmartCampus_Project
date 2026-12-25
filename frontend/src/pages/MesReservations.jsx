@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import Navbar from '../components/Navbar'
 import BookingStatusBadge from '../components/BookingStatusBadge'
 import Pagination from '../components/Pagination'
+import EditBookingModal from '../components/EditBookingModal'
 import { bookingAPI } from '../services/api'
 
 // ── Constantes ───────────────────────────────────────────────────────────────
@@ -43,6 +44,11 @@ function isCancellable(booking) {
   return new Date(booking.startTime) > new Date()
 }
 
+/** SC-125 / D4 — Modifiable : seulement EN_ATTENTE, et le créneau n'a pas commencé */
+function isEditable(booking) {
+  return booking.status === 'EN_ATTENTE' && new Date(booking.startTime) > new Date()
+}
+
 function formatDateTime(iso) {
   if (!iso) return '—'
   return new Date(iso).toLocaleString('fr-FR', {
@@ -65,6 +71,9 @@ export default function MesReservations() {
   const [notification, setNotification] = useState(null) // { type: 'success'|'error', message }
   // D2 — inscriptions sur liste d'attente
   const [waitlist,     setWaitlist]     = useState([])
+
+  // SC-125 — demande en cours de modification
+  const [editing,      setEditing]      = useState(null)
 
   // ── Chargement ──────────────────────────────────────────────────────────
 
@@ -141,6 +150,15 @@ export default function MesReservations() {
         message: err.response?.data?.message || "Impossible d'annuler cette réservation.",
       })
     }
+    setTimeout(() => setNotification(null), 6000)
+  }
+
+  /** SC-125 — appelé par EditBookingModal après enregistrement */
+  const handleSaved = () => {
+    setEditing(null)
+    setNotification({ type: 'success', message: '✅ Réservation modifiée avec succès.' })
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+    loadBookings(page, status)
     setTimeout(() => setNotification(null), 6000)
   }
 
@@ -316,6 +334,7 @@ export default function MesReservations() {
                   booking={booking}
                   isLast={index === bookings.length - 1}
                   onCancel={handleCancel}
+                  onEdit={setEditing}
                 />
               ))}
             </div>
@@ -370,6 +389,10 @@ export default function MesReservations() {
           </div>
         )}
 
+        {editing && (
+          <EditBookingModal booking={editing} onClose={() => setEditing(null)} onSaved={handleSaved} />
+        )}
+
       </main>
     </div>
   )
@@ -377,9 +400,10 @@ export default function MesReservations() {
 
 // ── Sous-composant : ligne de réservation ─────────────────────────────────────
 
-function BookingRow({ booking, isLast, onCancel }) {
+function BookingRow({ booking, isLast, onCancel, onEdit }) {
   const past        = isPast(booking.endTime)
   const cancellable = isCancellable(booking)
+  const editable    = isEditable(booking)
 
   const [confirming, setConfirming] = useState(false)
   const [cancelling, setCancelling] = useState(false)
@@ -464,8 +488,28 @@ function BookingRow({ booking, isLast, onCancel }) {
         )}
       </div>
 
-      {/* Actions SC-126 */}
+      {/* Actions SC-125 / SC-126 */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+        {editable && !confirming && (
+          <button
+            onClick={() => onEdit(booking)}
+            disabled={cancelling}
+            style={{
+              padding: '5px 10px',
+              fontSize: 12,
+              fontWeight: 600,
+              borderRadius: 6,
+              border: '1.5px solid rgba(56,189,248,.35)',
+              background: 'rgba(56,189,248,.16)',
+              color: '#7DD3FC',
+              cursor: 'pointer',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            ✏️ Modifier
+          </button>
+        )}
+
         {cancellable && !confirming && (
           <button
             onClick={handleCancelClick}

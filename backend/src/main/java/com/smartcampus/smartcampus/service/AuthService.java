@@ -36,7 +36,12 @@ public class AuthService {
         this.auditService    = auditService;
     }
 
-    @Transactional
+    /**
+     * RM-AUTH-09 — Un refus de connexion ne doit pas annuler la transaction : sinon le compteur
+     * d'échecs et le verrouillage écrits par {@link UserService} ne seraient jamais enregistrés.
+     */
+    @Transactional(noRollbackFor = {
+            InvalidCredentialsException.class, AccountLockedException.class, EmailNotVerifiedException.class })
     public AuthResponse login(LoginRequest request) {
 
         // SC-101 — message générique, ne révèle pas l'existence de l'e-mail

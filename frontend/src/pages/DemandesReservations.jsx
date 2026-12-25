@@ -196,9 +196,9 @@ export default function DemandesReservations() {
               {bulkMode === 'REJECT' && (
                 <div style={{ flexBasis: '100%', display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                   <input value={bulkReason} maxLength={300} onChange={e => setBulkReason(e.target.value)}
-                         placeholder="Motif commun envoyé à chaque étudiant (facultatif)"
+                         placeholder="Motif commun envoyé à chaque étudiant (obligatoire)"
                          style={{ flex: '1 1 260px', padding: '8px 10px', borderRadius: 8, border: '1px solid var(--gray-300)' }} />
-                  <button className="btn btn-danger" disabled={bulkBusy}
+                  <button className="btn btn-danger" disabled={bulkBusy || !bulkReason.trim()}
                           style={{ width: 'auto', padding: '8px 16px', fontSize: 13 }}
                           onClick={() => runBulk('REJECT')}>
                     Refuser {selected.size} demande(s)
@@ -275,12 +275,12 @@ function PendingCard({ booking: b, onApprove, onReject, selected, onToggle }) {
       {rejecting && (
         <div style={{ marginTop: 12, padding: 12, background: 'var(--gray-100)', borderRadius: 8 }}>
           <div className="form-group" style={{ marginBottom: 8 }}>
-            <label>Motif du refus (envoyé à l'étudiant, facultatif)</label>
+            <label>Motif du refus (envoyé à l'étudiant, obligatoire)</label>
             <input value={reason} maxLength={300} onChange={e => setReason(e.target.value)}
                    placeholder="ex : salle réservée pour un examen" />
           </div>
           <div style={{ display: 'flex', gap: 8 }}>
-            <button className="btn btn-danger" disabled={busy} style={{ width: 'auto', padding: '8px 16px', fontSize: 13 }}
+            <button className="btn btn-danger" disabled={busy || !reason.trim()} style={{ width: 'auto', padding: '8px 16px', fontSize: 13 }}
                     onClick={() => run(() => onReject(b, reason))}>
               Confirmer le refus
             </button>

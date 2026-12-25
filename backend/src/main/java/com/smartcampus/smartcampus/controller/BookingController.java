@@ -354,7 +354,7 @@ public class BookingController {
     }
 
     @Operation(summary = "Refuser une demande (D3 — Personnel)",
-               description = "EN_ATTENTE → REFUSEE, avec un motif facultatif. Le créneau est proposé à la liste d'attente (D2).")
+               description = "EN_ATTENTE → REFUSEE, avec un motif obligatoire (400 sinon). Le créneau est proposé à la liste d'attente (D2).")
     @PatchMapping("/{id}/reject")
     public ResponseEntity<BookingResponse> reject(
             @PathVariable Long id,

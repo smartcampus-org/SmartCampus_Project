@@ -20,7 +20,7 @@ import java.util.*;
  *       salles occupées maintenant, salles en maintenance, signalements ouverts, équipements en panne.</li>
  *   <li>RM-PERS-02 : validation ou refus groupé (50 demandes au plus). Chaque demande est traitée
  *       séparément avec les règles habituelles (D3, D5) : une erreur sur l'une n'annule pas les autres.
- *       Le motif de refus est commun. Chaque décision est journalisée et notifiée comme une décision
+ *       Le motif de refus est commun et obligatoire. Chaque décision est journalisée et notifiée comme une décision
  *       unitaire, et le lot est résumé dans le journal ({@code BOOKING_BULK_DECISION}).</li>
  * </ul>
  */
@@ -92,6 +92,7 @@ public class StaffDashboardService {
      */
     public BulkDecisionResponse decide(BulkDecisionRequest request, String staffEmail) {
         boolean approve = "APPROVE".equals(request.action());
+        if (!approve) BookingService.ensureRejectReason(request.reason());
         String reason = request.reason() != null && !request.reason().isBlank() ? request.reason().trim() : null;
 
         List<BulkDecisionResponse.Item> results = new ArrayList<>();
