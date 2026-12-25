@@ -12,7 +12,7 @@ import java.util.List;
  *
  * @param ids    demandes à traiter (1 à 50)
  * @param action APPROVE ou REJECT
- * @param reason motif commun des refus (facultatif, 300 caractères), transmis à chaque étudiant
+ * @param reason motif commun, obligatoire pour un refus (300 caractères), transmis à chaque étudiant
  */
 public record BulkDecisionRequest(
         @NotEmpty(message = "Sélectionnez au moins une demande")

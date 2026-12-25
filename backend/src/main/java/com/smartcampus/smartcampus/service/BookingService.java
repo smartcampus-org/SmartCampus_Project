@@ -281,15 +281,19 @@ public class BookingService {
         return toResponse(booking);
     }
 
-    /** D3 — Le Personnel refuse une demande EN_ATTENTE ; le créneau est proposé à la liste d'attente. */
+    /**
+     * D3 / RM-BOOK-02 — Le Personnel refuse une demande EN_ATTENTE, avec un motif obligatoire ;
+     * le créneau est proposé à la liste d'attente.
+     */
     @Transactional
     public BookingResponse reject(Long bookingId, String staffEmail, String reason) {
+        ensureRejectReason(reason);
         Booking booking = getPendingForDecision(bookingId);
 
         booking.setStatus(BookingStatus.REFUSEE);
         booking.setDecidedBy(staffEmail);
         booking.setDecidedAt(LocalDateTime.now());
-        booking.setDecisionReason(reason != null && !reason.isBlank() ? reason.trim() : null);
+        booking.setDecisionReason(reason.trim());
         bookingRepository.save(booking);
 
         auditService.log("BOOKING_REJECTED", staffEmail,
@@ -298,10 +302,17 @@ public class BookingService {
 
         notify(booking.getUser(), NotificationType.BOOKING_REJECTED, "Votre demande de réservation est refusée",
                 "Votre demande pour la salle " + describe(booking) + " a été refusée."
-                        + (booking.getDecisionReason() != null ? "\nMotif : " + booking.getDecisionReason() : ""));
+                        + "\nMotif : " + booking.getDecisionReason());
 
         promoteWaitlist(booking.getRoom(), booking.getStartTime(), booking.getEndTime());
         return toResponse(booking);
+    }
+
+    /** RM-BOOK-02 / RM-PERS-02 — Un refus sans motif est rejeté (400). */
+    static void ensureRejectReason(String reason) {
+        if (reason == null || reason.isBlank()) {
+            throw new BookingRuleException("Le motif du refus est obligatoire.");
+        }
     }
 
     // =========================================================================

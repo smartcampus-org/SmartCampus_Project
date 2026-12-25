@@ -1,43 +1,332 @@
-﻿# SmartCampus
+# SmartCampus
 
-Plateforme de gestion universitaire — Spring Boot 4 · React 18 · MySQL 8 · JWT · Redis · Docker
+SmartCampus est une application web de gestion des salles d'un campus universitaire. Elle permet de consulter les salles, de les réserver, de signaler un problème et d'administrer les comptes. Chaque utilisateur a un rôle (Étudiant, Professeur, Personnel ou Administrateur) et ne voit que les écrans de ce rôle.
+
+> Ce document décrit l'application telle qu'elle existe dans le code au 25 décembre 2026.
+
+## Sommaire
+
+1. [Objectif du projet](#1-objectif-du-projet)
+2. [Rôles et droits](#2-rôles-et-droits)
+3. [Fonctionnalités](#3-fonctionnalités)
+4. [Règles de gestion](#4-règles-de-gestion)
+5. [Technologies](#5-technologies)
+6. [Architecture](#6-architecture)
+7. [Modèle de données](#7-modèle-de-données)
+8. [Sécurité](#8-sécurité)
+9. [Installation et lancement](#9-installation-et-lancement)
+10. [Pages de l'application](#10-pages-de-lapplication)
+11. [API REST](#11-api-rest)
+12. [Tests](#12-tests)
+13. [Déploiement et DevOps](#13-déploiement-et-devops)
+14. [Limites connues](#14-limites-connues)
+15. [Autres documents](#15-autres-documents)
 
 ---
 
-## Structure du projet
+## 1. Objectif du projet
+
+L'application répond à quatre besoins :
+
+- **Trouver une salle** : catalogue unique avec les bâtiments, la capacité, les équipements et l'état de chaque salle.
+- **Réserver sans conflit** : le système refuse les créneaux qui se chevauchent et gère une liste d'attente.
+- **Suivre les problèmes** : un étudiant ou un professeur signale une panne, et le Personnel la traite.
+- **Superviser** : l'Administrateur gère les comptes, consulte les statistiques et le journal de sécurité.
+
+---
+
+## 2. Rôles et droits
+
+| Rôle | Mission |
+|---|---|
+| **Étudiant** | Consulte les salles, demande une réservation (validée par le Personnel), signale un problème |
+| **Professeur** | Consulte les salles, réserve avec confirmation immédiate, signale un problème |
+| **Personnel** | Gère les salles, bâtiments et équipements, valide les demandes, traite les signalements |
+| **Administrateur** | Gère les comptes et les rôles, règle les paramètres, consulte les statistiques et le journal |
+
+L'Administrateur supervise : il **ne gère pas** les salles et **ne réserve pas**.
+
+| Action | Étudiant | Professeur | Personnel | Admin |
+|---|:---:|:---:|:---:|:---:|
+| Consulter les salles, les bâtiments et les équipements | ✅ | ✅ | ✅ | ✅ |
+| Voir les salles désactivées | ❌ | ❌ | ✅ | ✅ |
+| Exporter les salles en CSV | ✅ | ✅ | ✅ | ✅ |
+| Créer, modifier ou désactiver une salle, changer son statut | ❌ | ❌ | ✅ | ❌ |
+| Gérer les bâtiments et les équipements | ❌ | ❌ | ✅ | ❌ |
+| Réserver une salle | ✅ à valider | ✅ immédiat | ✅ immédiat | ❌ |
+| S'inscrire en liste d'attente | ✅ | ✅ prioritaire | ✅ prioritaire | ❌ |
+| Valider ou refuser les demandes | ❌ | ❌ | ✅ | ❌ |
+| Signaler un problème | ✅ | ✅ | ❌ | ❌ |
+| Traiter les signalements | ❌ | ❌ | ✅ | ❌ |
+| Recevoir des notifications | ✅ | ✅ | ✅ | ✅ |
+| Gérer les utilisateurs, les rôles et les paramètres | ❌ | ❌ | ❌ | ✅ |
+| Consulter les statistiques et le journal de sécurité | ❌ | ❌ | ❌ | ✅ |
+
+---
+
+## 3. Fonctionnalités
+
+### 3.1 Comptes et connexion
+
+- Connexion par e-mail et mot de passe, puis redirection vers le tableau de bord du rôle.
+- **Pas d'inscription publique** : seul l'Administrateur crée les comptes. L'utilisateur reçoit par e-mail un lien d'activation pour choisir son mot de passe.
+- Mot de passe oublié : lien de réinitialisation envoyé par e-mail.
+- Consultation du profil et changement du mot de passe.
+- Déconnexion avec révocation du jeton côté serveur.
+
+### 3.2 Salles, bâtiments et équipements
+
+- Catalogue paginé, avec recherche par mot-clé, statut, type, bâtiment et capacité minimale.
+- Fiche d'une salle : informations, équipements, historique des statuts et formulaire de réservation.
+- Liste des bâtiments, avec un accès direct aux salles de chacun.
+- Export du catalogue en CSV, lisible dans Excel.
+- Pour le Personnel : création et modification des salles, changement de statut, gestion des bâtiments et des équipements (nom, catégorie, quantité, état, notes).
+
+Types de salle : amphithéâtre, salle de TP, salle de cours, laboratoire, salle de réunion, bureau, autre.
+
+### 3.3 Réservations
+
+- Réservation d'un créneau depuis la fiche d'une salle, avec vérification de la disponibilité pendant la saisie.
+- **Mes réservations** : liste filtrable par statut. Une demande en attente peut être modifiée (créneau et motif) ou annulée ; une réservation confirmée peut seulement être annulée.
+- **Historique** : réservations passées, filtrables par date et par salle.
+- **Liste d'attente** : inscription quand le créneau est pris, affichage du rang, possibilité de la quitter.
+- **Demandes à valider** (Personnel) : confirmation ou refus, une par une ou par lot de 50 au maximum. Le motif du refus est obligatoire et transmis à l'étudiant.
+- Expiration automatique des demandes restées sans réponse.
+
+### 3.4 Notifications
+
+- Cloche dans la barre de navigation avec le nombre de notifications non lues, actualisé toutes les 30 secondes.
+- Chaque notification est aussi envoyée par e-mail lorsque l'envoi est activé.
+- Marquage comme lue, une par une ou toutes à la fois.
+
+Une notification est envoyée quand :
+
+- une demande est enregistrée, confirmée, refusée ou expirée ;
+- une réservation est annulée parce que la salle n'est plus disponible ;
+- un créneau attendu se libère, ou la liste d'attente est fermée ;
+- un signalement change de statut ;
+- un rôle est modifié ou un compte réactivé.
+
+### 3.5 Signalement de problèmes
+
+- L'Étudiant ou le Professeur signale un problème sur une salle ou sur un équipement précis, avec une catégorie et une description.
+- Catégories : équipement, informatique et réseau, électricité, chauffage et climatisation, mobilier, propreté, sécurité, autre.
+- L'auteur suit l'avancement dans **Mes signalements**.
+- Le Personnel prend en charge le signalement, ajoute un commentaire et le marque résolu.
+- Le Personnel peut aussi marquer l'équipement en panne (la salle reste réservable) ou mettre la salle en maintenance.
+
+### 3.6 Tableaux de bord
+
+| Rôle | Contenu |
+|---|---|
+| Étudiant | Accès rapides à ses services |
+| Professeur | Accès rapides et salles disponibles |
+| Personnel | Demandes en attente, planning du jour, salles occupées, salles en maintenance, signalements, équipements en panne (actualisé toutes les 60 secondes) |
+| Administrateur | Nombre de comptes, comptes verrouillés, réservations du jour, demandes en attente, signalements, échecs de connexion et alertes de sécurité |
+
+### 3.7 Administration
+
+- **Utilisateurs** : recherche et filtres, création de compte, fiche détaillée, désactivation, réactivation, déverrouillage, changement de rôle, envoi d'un lien de réinitialisation.
+- **Statistiques** sur une période choisie : utilisateurs par rôle, taux d'occupation par salle et par bâtiment, heures de pointe, jours les plus chargés, part des demandes confirmées, refusées et expirées, salles les plus et les moins utilisées.
+- **Paramètres** : délais de réservation, quotas et domaines e-mail acceptés, modifiables sans redémarrer l'application.
+- **Journal de sécurité** : actions sensibles avec auteur, date, adresse IP, résultat et état avant/après, filtrables et exportables en CSV.
+
+---
+
+## 4. Règles de gestion
+
+### Statuts d'une salle
+
+| Statut | Signification | Réservable |
+|---|---|:---:|
+| `DISPONIBLE` | Salle en service | ✅ |
+| `OCCUPEE` | Une réservation confirmée est en cours | ✅ sur un autre créneau |
+| `EN_MAINTENANCE` | Visible par tous | ❌ |
+| `DESACTIVEE` | Cachée aux étudiants et aux professeurs | ❌ |
+
+- `OCCUPEE` n'est jamais enregistré ni choisi à la main : il est calculé à partir des réservations.
+- Une salle n'est pas effacée de la base quand on la supprime : elle passe en `DESACTIVEE`.
+- Une salle occupée ne peut pas passer en maintenance ni être désactivée.
+- S'il existe des réservations futures, le Personnel doit confirmer le changement. Elles sont alors annulées et leurs auteurs prévenus.
+- Le numéro d'une salle est unique dans son bâtiment.
+
+### Cycle de vie d'une réservation
+
+```mermaid
+stateDiagram-v2
+    [*] --> EN_ATTENTE : demande d'un étudiant
+    [*] --> CONFIRMEE : réservation d'un professeur ou du Personnel
+    EN_ATTENTE --> CONFIRMEE : validée par le Personnel
+    EN_ATTENTE --> REFUSEE : refusée, ou priorité enseignant
+    EN_ATTENTE --> EXPIREE : sans réponse à temps
+    EN_ATTENTE --> ANNULEE : annulée avant le début
+    CONFIRMEE --> ANNULEE : annulée avant le début
+```
+
+- Deux réservations en attente ou confirmées ne peuvent pas se chevaucher dans la même salle.
+- **Priorité enseignant** : si un professeur ou un membre du Personnel réserve un créneau pris uniquement par des demandes étudiantes encore en attente, celles-ci sont refusées automatiquement et les étudiants prévenus. Une réservation déjà confirmée n'est jamais remplacée.
+- **Liste d'attente** : quand un créneau se libère, les professeurs et le Personnel passent d'abord, puis les étudiants, dans l'ordre d'inscription.
+- Pour changer de salle, il faut annuler la réservation et en faire une nouvelle.
+
+### Délais et quotas
+
+Ces valeurs par défaut sont modifiables par l'Administrateur.
+
+| Règle | Valeur | S'applique à |
+|---|---|---|
+| Délai minimum avant le début | 4 h | Étudiant |
+| Expiration d'une demande après sa création | 24 h | Étudiant |
+| Expiration d'une demande avant le début du créneau | 2 h | Étudiant |
+| Demandes en attente en même temps | 3 | Étudiant |
+| Réservations à venir | 10 | Étudiant et Professeur |
+| Durée maximale d'une réservation | 8 h | Étudiant et Professeur |
+
+Une demande expire à la première des deux échéances (24 h après sa création ou 2 h avant le début).
+
+### Signalements
+
+- Un signalement suit l'ordre `OUVERT` → `EN_COURS` → `RESOLU`. Il peut aussi passer directement de `OUVERT` à `RESOLU`, qui est définitif.
+- La description contient entre 10 et 1000 caractères.
+- Un même utilisateur ne peut pas ouvrir deux signalements identiques tant que le premier n'est pas résolu.
+- Un équipement mis en panne depuis un signalement repasse en service quand celui-ci est résolu, sauf si un autre signalement le concerne encore.
+
+### Comptes
+
+- L'adresse doit appartenir à un domaine accepté. Le domaine propose un rôle, que l'Administrateur peut changer.
+
+| Adresse | Rôle proposé |
+|---|---|
+| `xxx@etu.univ.fr` | Étudiant |
+| `xxx@univ.fr` | Professeur |
+| `personnel.xxx@univ.fr` | Personnel |
+| `xxx@admin.univ.fr` | Administrateur |
+| `xxx@smartcampus.ma` | Étudiant, sauf les comptes de test `admin@`, `personnel@` et `professeur@` |
+
+- L'Administrateur ne peut ni changer son propre rôle, ni désactiver son propre compte. Il reste toujours au moins un administrateur actif.
+- Désactiver un compte ferme ses sessions et annule ses réservations futures.
+
+---
+
+## 5. Technologies
+
+| Partie | Technologies |
+|---|---|
+| Backend | Java 21, Spring Boot 4.1.1, Spring Security, Spring Data JPA (Hibernate), Lombok |
+| Frontend | React 18, Vite 5, React Router 6, Axios |
+| Base de données | MySQL 8.4 |
+| Authentification | JWT (jjwt 0.12.6), BCrypt |
+| Jetons révoqués | Redis 7.4, ou mémoire en développement |
+| E-mails | Spring Mail, MailHog pour les essais |
+| Documentation de l'API | OpenAPI / Swagger (springdoc 3.1.1) |
+| Tests | JUnit 5, Mockito, MockMvc, H2, Testcontainers |
+| DevOps | Docker, Docker Compose, Jenkins, Kubernetes (Minikube), Terraform |
+
+---
+
+## 6. Architecture
+
+```mermaid
+flowchart LR
+    U[Navigateur] --> F[Frontend React]
+    F -->|API REST /api + JWT| B[Backend Spring Boot]
+    B --> D[(MySQL)]
+    B --> R[(Redis : jetons révoqués)]
+    B --> M[Serveur SMTP ou MailHog]
+```
+
+Le backend est organisé en couches : un **contrôleur** reçoit la requête, un **service** applique les règles de gestion, un **repository** accède à la base. Les échanges avec le frontend passent par des **DTO**, et un gestionnaire central transforme les erreurs en réponses HTTP.
 
 ```
 SmartCampus_Project/
-├── backend/          ← API REST Spring Boot
-├── frontend/         ← Interface React (Vite)
+├── backend/                    API REST Spring Boot
+│   └── src/main/java/com/smartcampus/smartcampus/
+│       ├── config/             Données de démonstration, Swagger, règles de réservation, paramètres
+│       ├── controller/         Points d'entrée de l'API
+│       ├── dto/                Objets de requête et de réponse
+│       ├── entity/             Entités JPA et énumérations
+│       ├── exception/          Exceptions métier et gestionnaire global
+│       ├── repository/         Accès à la base de données
+│       ├── security/           Configuration Spring Security, filtre JWT, jetons révoqués
+│       └── service/            Règles de gestion
+├── frontend/                   Interface React
+│   └── src/
+│       ├── components/         Composants réutilisables
+│       ├── pages/              Écrans
+│       ├── services/api.js     Appels à l'API
+│       └── utils/              Libellés
+├── docs/                       Cahier des charges, diagramme de classes, TP Kubernetes
+├── infra/terraform/            Exercice Terraform
+├── k8s/                        Manifestes Kubernetes
 ├── docker-compose.yml
-├── Jenkinsfile
-├── .env
-└── README.md
+└── Jenkinsfile
 ```
 
 ---
 
-## Démarrage rapide
+## 7. Modèle de données
+
+![Diagramme de classes](docs/diagramme-classes/diagramme-classes.png)
+
+| Entité | Rôle |
+|---|---|
+| `User`, `Role` | Comptes et rôles |
+| `Building`, `Room`, `Equipment` | Bâtiments, salles et équipements |
+| `RoomStatusHistory` | Historique des changements de statut d'une salle |
+| `Booking` | Réservations |
+| `WaitlistEntry` | Inscriptions en liste d'attente |
+| `ProblemReport` | Signalements |
+| `Notification` | Notifications des utilisateurs |
+| `AuditLog` | Journal de sécurité |
+| `AppSetting` | Paramètres modifiés par l'Administrateur |
+| `PasswordResetToken` | Liens d'activation et de réinitialisation du mot de passe |
+| `EmailVerificationToken` | Liens de confirmation d'une adresse d'administrateur |
+
+Relations principales : un bâtiment contient plusieurs salles, une salle contient plusieurs équipements, et une réservation relie un utilisateur à une salle. Hibernate crée les tables au démarrage (`ddl-auto=update`).
+
+---
+
+## 8. Sécurité
+
+- **Mots de passe** hachés avec BCrypt : 8 à 72 caractères, avec au moins une majuscule, une minuscule et un chiffre.
+- **Jeton JWT** signé, valable 24 heures et révoqué à la déconnexion.
+- **Verrouillage** du compte pendant 15 minutes après 5 échecs de connexion.
+- **Liens à usage unique** : activation du compte valable 72 heures, réinitialisation du mot de passe 30 minutes.
+- **Droits contrôlés par le backend** pour chaque route, et pas seulement masqués dans l'interface.
+- **Sessions fermées** quand un compte est désactivé ou change de rôle.
+- **Messages neutres** : une erreur de connexion ne révèle pas si l'adresse existe.
+- **Journal de sécurité** en lecture seule, avec l'adresse IP du client.
+- **HTTPS** avec le profil `prod` : port 8443, redirection depuis HTTP et en-tête HSTS.
+
+---
+
+## 9. Installation et lancement
 
 ### Prérequis
 
-- Java 21+ (testé avec Java 23)
-- Node.js 18+
-- MySQL 8 en cours d'exécution sur le port 3306
+- Java 21 ou plus récent
+- Node.js 18 ou plus récent
+- MySQL 8 sur le port 3306
 
-### 1. Lancer le backend
+### Backend
 
 ```powershell
 cd backend
-$env:DB_PASSWORD = "Aicha@2001"
-$env:JWT_SECRET  = "c21hcnRjYW1wdXMtc2VjcmV0LWtleS0zMmNoYXJzISE="
+$env:DB_PASSWORD = "votre_mot_de_passe_mysql"
+$env:JWT_SECRET  = "votre_cle_en_base64"
 .\mvnw spring-boot:run
 ```
 
-Backend disponible sur **http://localhost:8083**
+`JWT_SECRET` doit être une clé d'au moins 32 octets encodée en Base64. Pour en créer une :
 
-### 2. Lancer le frontend
+```powershell
+$b = New-Object byte[] 32
+[Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b)
+[Convert]::ToBase64String($b)
+```
+
+### Frontend
+
+Dans un second terminal :
 
 ```powershell
 cd frontend
@@ -45,326 +334,270 @@ npm install
 npm run dev
 ```
 
-Frontend disponible sur **http://localhost:3000**
+### Adresses
 
-### 3. Avec Docker Compose (optionnel)
+| Service | Adresse |
+|---|---|
+| Application | http://localhost:3000 |
+| API | http://localhost:8083 |
+| Swagger | http://localhost:8083/swagger-ui.html |
+
+### Comptes de test
+
+Ils sont créés au premier démarrage, avec 2 bâtiments, 6 salles et quelques réservations. À désactiver en production avec `APP_DEMO_DATA=false`.
+
+| Rôle | E-mail | Mot de passe |
+|---|---|---|
+| Administrateur | `admin@smartcampus.ma` | `Admin@12345` |
+| Personnel | `personnel@smartcampus.ma` | `Personnel@12345` |
+| Professeur | `professeur@smartcampus.ma` | `Professeur@12345` |
+| Étudiant | `etudiant@smartcampus.ma` | `Etudiant@12345` |
+
+### Voir les e-mails
+
+Par défaut, les e-mails sont seulement écrits dans les logs du backend. Pour les afficher dans une boîte de test, lancer MailHog, définir la variable, puis démarrer le backend :
 
 ```powershell
-# depuis la racine du projet
-docker-compose up -d
+docker run -d -p 1025:1025 -p 8025:8025 mailhog/mailhog
+$env:APP_EMAIL_ENABLED = "true"
 ```
 
-Lance : backend (8083) + MySQL (3306) + Redis (6379) + MailHog (8025). Dans Docker Compose, la liste noire des JWT est stockée dans Redis.
+Les messages apparaissent sur http://localhost:8025.
+
+### Variables d'environnement
+
+| Variable | Rôle |
+|---|---|
+| `DB_PASSWORD` | Mot de passe MySQL (obligatoire) |
+| `JWT_SECRET` | Clé de signature des jetons, en Base64 (obligatoire) |
+| `APP_EMAIL_ENABLED` | `true` pour envoyer réellement les e-mails (`false` par défaut) |
+| `APP_FRONTEND_URL` | Adresse du frontend dans les liens des e-mails (`http://localhost:3000` par défaut) |
+| `APP_DEMO_DATA` | `false` pour ne pas créer les comptes et données de test |
+| `APP_ADMIN_EMAIL`, `APP_ADMIN_PASSWORD` | Compte administrateur principal créé au démarrage |
+| `APP_TOKEN_BLACKLIST_STORE` | `memory` (par défaut) ou `redis` |
+| `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD` | Connexion à Redis |
+
+Elles peuvent être placées dans un fichier `.env` au format `CLE=valeur`, dans `backend/` pour un lancement local ou à la racine pour Docker Compose. Ce fichier ne doit jamais être envoyé sur Git.
 
 ---
 
-## Comptes de test
+## 10. Pages de l'application
 
-| Email | Mot de passe | Rôle | Dashboard |
-|---|---|---|---|
-| `admin@smartcampus.ma` | `Admin@12345` | ADMIN | `/dashboard/admin` |
-| `personnel@smartcampus.ma` | `Personnel@12345` | PERSONNEL | `/dashboard/personnel` |
-| `professeur@smartcampus.ma` | `Professeur@12345` | PROFESSEUR | `/dashboard/professeur` |
-| `etudiant@smartcampus.ma` | `Etudiant@12345` | ETUDIANT | `/dashboard/etudiant` |
-
----
-
-## Fonctionnalités par rôle
-
-### 🔓 Public (sans connexion)
-
-| Fonctionnalité | Route |
-|---|---|
-| Page d'accueil | `/` |
-| Connexion | `/login` |
-| Mot de passe oublié | `/forgot-password` |
-| Réinitialisation avec token / activation d'un compte créé par l'Admin | `/reset-password` |
-| Confirmation de l'adresse d'un compte Admin (Sprint 5) | `/verify-email?token=...` |
-
-### 🛡️ ADMIN & 👨‍🏫 PERSONNEL
-
-| Fonctionnalité | Route |
-|---|---|
-| Dashboard dédié | `/dashboard/admin` ou `/dashboard/personnel` |
-| Profil + changement mot de passe | `/profile` |
-| Catalogue des salles (toutes) | `/rooms` |
-| Recherche avec filtres | `/rooms?keyword=...` |
-| Détail complet d'une salle | `/rooms/:id` |
-| Créer une salle | `/rooms/new` |
-| Modifier une salle | `/rooms/:id/edit` |
-| Supprimer une salle | via `/rooms` |
-| Changer le statut d'une salle | via `/rooms/:id` |
-| Historique des statuts | via `/rooms/:id` |
-| Gérer les équipements | via `/rooms/:id` |
-| Gérer les bâtiments | `/buildings` |
-| Export CSV | `/rooms` → bouton |
-
-**Ajouts du Sprint 5**
-
-| Rôle | Fonctionnalité | Route |
+| Page | Route | Accès |
 |---|---|---|
-| PERSONNEL | Tableau de bord du jour (demandes, planning, salles occupées, maintenance, signalements) | `/dashboard/personnel` |
-| PERSONNEL | Validation groupée des demandes (cases à cocher) | `/demandes-reservations` |
-| ADMIN | Tableau de bord (comptes, activité du jour, alertes de sécurité) | `/dashboard/admin` |
-| ADMIN | Statistiques (occupation, heures de pointe, parts confirmées/refusées/expirées) | `/admin/stats` |
-| ADMIN | Paramètres (délais, quotas, domaines email) | `/admin/settings` |
-
-### 👨‍🔬 PROFESSEUR
-
-| Fonctionnalité | Route |
-|---|---|
-| Dashboard + salles disponibles | `/dashboard/professeur` |
-| Profil + changement mot de passe | `/profile` |
-| Catalogue des salles (lecture) | `/rooms` |
-| Recherche avec filtres | `/rooms/search` |
-| Détail d'une salle (lecture) | `/rooms/:id` |
-| Consulter les bâtiments | `/buildings` |
-| Export CSV | `/rooms` → bouton |
-
-### 🎓 ETUDIANT
-
-| Fonctionnalité | Route |
-|---|---|
-| Dashboard (agenda, modules) | `/dashboard/etudiant` |
-| Profil + changement mot de passe | `/profile` |
-| Catalogue des salles (EN_MAINTENANCE/DESACTIVEE masquées) | `/rooms` |
-| Recherche avec filtres | `/rooms/search` |
-| Détail d'une salle (EN_MAINTENANCE/DESACTIVEE → 404) | `/rooms/:id` |
-| Consulter les bâtiments | `/buildings` |
-| Export CSV (sans EN_MAINTENANCE/DESACTIVEE) | `/rooms` → bouton |
+| Accueil | `/` | Public |
+| Connexion | `/login` | Public |
+| Mot de passe oublié | `/forgot-password` | Public |
+| Activation du compte ou nouveau mot de passe | `/reset-password` | Public, avec un lien reçu |
+| Confirmation d'une adresse d'administrateur | `/verify-email` | Public, avec un lien reçu |
+| Tableau de bord | `/dashboard` (redirige vers celui du rôle) | Connecté |
+| Profil | `/profile` | Connecté |
+| Notifications | `/notifications` | Connecté |
+| Catalogue et fiche d'une salle | `/rooms`, `/rooms/:id` | Connecté |
+| Bâtiments | `/buildings` | Connecté |
+| Mes réservations | `/mes-reservations` | Étudiant, Professeur, Personnel |
+| Historique | `/historique-reservations` | Étudiant, Professeur, Personnel |
+| Mes signalements | `/mes-signalements` | Étudiant, Professeur |
+| Créer ou modifier une salle | `/rooms/new`, `/rooms/:id/edit` | Personnel |
+| Équipements | `/equipements` | Personnel |
+| Demandes à valider | `/demandes-reservations` | Personnel |
+| Traitement des signalements | `/signalements` | Personnel |
+| Utilisateurs | `/admin/users`, `/admin/users/:id` | Administrateur |
+| Statistiques | `/admin/stats` | Administrateur |
+| Paramètres | `/admin/settings` | Administrateur |
+| Journal de sécurité | `/admin/journal` | Administrateur |
 
 ---
 
-## API REST
+## 11. API REST
 
-Documentation Swagger disponible après démarrage :
-```
-http://localhost:8083/swagger-ui.html
-```
+La liste complète, avec les paramètres et les réponses, est dans Swagger une fois le backend lancé. Les requêtes protégées envoient le jeton dans l'en-tête `Authorization: Bearer <jeton>`.
 
-### Endpoints principaux
+<details>
+<summary><strong>Authentification et profil</strong></summary>
 
-| Méthode | Route | Accès | Description |
-|---|---|---|---|
-| POST | `/api/auth/login` | Public | Connexion |
-| POST | `/api/auth/logout` | Authentifié | Déconnexion |
-| POST | `/api/auth/forgot-password` | Public | Mot de passe oublié |
-| POST | `/api/auth/reset-password` | Public | Réinitialisation |
-| GET | `/api/user/profile` | Authentifié | Mon profil |
-| PUT | `/api/user/password` | Authentifié | Changer le mot de passe |
-| GET | `/api/rooms` | Authentifié | Liste paginée des salles |
-| GET | `/api/rooms/search` | Authentifié | Recherche multi-critères |
-| GET | `/api/rooms/{id}` | Authentifié | Détail d'une salle |
-| POST | `/api/rooms` | ADMIN/PERSONNEL | Créer une salle |
-| PUT | `/api/rooms/{id}` | ADMIN/PERSONNEL | Modifier une salle |
-| DELETE | `/api/rooms/{id}` | ADMIN/PERSONNEL | Supprimer une salle |
-| PATCH | `/api/rooms/{id}/status` | ADMIN/PERSONNEL | Changer le statut |
-| GET | `/api/rooms/{id}/status-history` | Authentifié | Historique des statuts |
-| GET | `/api/rooms/{id}/equipments` | Authentifié | Équipements d'une salle |
-| POST | `/api/rooms/{id}/equipments` | ADMIN/PERSONNEL | Ajouter un équipement |
-| PUT | `/api/rooms/{id}/equipments/{eid}` | ADMIN/PERSONNEL | Modifier un équipement |
-| DELETE | `/api/rooms/{id}/equipments/{eid}` | ADMIN/PERSONNEL | Supprimer un équipement |
-| GET | `/api/rooms/export` | Authentifié | Export CSV |
-| GET | `/api/buildings` | Authentifié | Liste des bâtiments |
-| POST | `/api/buildings` | ADMIN/PERSONNEL | Créer un bâtiment |
-| PUT | `/api/buildings/{id}` | ADMIN/PERSONNEL | Modifier un bâtiment |
-| DELETE | `/api/buildings/{id}` | ADMIN/PERSONNEL | Supprimer un bâtiment |
+| Méthode | Route | Accès |
+|---|---|---|
+| POST | `/api/auth/login` | Public |
+| POST | `/api/auth/logout` | Connecté |
+| POST | `/api/auth/forgot-password` | Public |
+| POST | `/api/auth/reset-password` | Public |
+| POST | `/api/auth/verify-email` | Public |
+| POST | `/api/auth/resend-verification` | Public |
+| GET | `/api/auth/email-domains` | Public |
+| GET | `/api/user/profile` | Connecté |
+| PUT | `/api/user/password` | Connecté |
 
-#### Ajouts du Sprint 5
+</details>
 
-| Méthode | Route | Accès | Description |
-|---|---|---|---|
-| POST | `/api/auth/verify-email` | Public | Confirmer l'adresse d'un compte Admin |
-| POST | `/api/auth/resend-verification` | Public | Renvoyer le lien de confirmation |
-| GET | `/api/auth/email-domains` | Public | Domaines email acceptés |
-| GET | `/api/personnel/dashboard` | PERSONNEL | Tableau de bord du jour |
-| POST | `/api/bookings/bulk-decision` | PERSONNEL | Confirmer ou refuser jusqu'à 50 demandes |
-| GET / PUT | `/api/admin/settings` | ADMIN | Délais, quotas, domaines email (journalisé) |
-| GET | `/api/admin/stats?from=&to=` | ADMIN | Statistiques d'occupation et de demandes |
-| GET | `/api/admin/dashboard` | ADMIN | Comptes, activité du jour, alertes de sécurité |
+<details>
+<summary><strong>Salles, équipements et bâtiments</strong></summary>
 
-La liste complète et à jour est dans `docs/CDC.md` (section 9) et dans Swagger.
+| Méthode | Route | Accès |
+|---|---|---|
+| GET | `/api/rooms`, `/api/rooms/{id}` | Connecté |
+| GET | `/api/rooms/search` | Connecté |
+| GET | `/api/rooms/available` | Connecté |
+| GET | `/api/rooms/stats` | Connecté |
+| GET | `/api/rooms/export` | Connecté |
+| GET | `/api/rooms/{id}/status-history` | Connecté |
+| POST | `/api/rooms` | Personnel |
+| PUT, DELETE | `/api/rooms/{id}` | Personnel |
+| PATCH | `/api/rooms/{id}/status` | Personnel |
+| GET | `/api/rooms/{id}/equipments`, `/api/rooms/{id}/equipments/{eid}` | Connecté |
+| POST | `/api/rooms/{id}/equipments` | Personnel |
+| PUT, DELETE | `/api/rooms/{id}/equipments/{eid}` | Personnel |
+| GET | `/api/buildings`, `/api/buildings/{id}` | Connecté |
+| POST | `/api/buildings` | Personnel |
+| PUT, DELETE | `/api/buildings/{id}` | Personnel |
 
----
+</details>
 
-## Limites connues
+<details>
+<summary><strong>Réservations et liste d'attente</strong></summary>
 
-### Blacklist JWT (SC-16) — résolu au Sprint 5
+| Méthode | Route | Accès |
+|---|---|---|
+| POST | `/api/bookings` | Étudiant, Professeur, Personnel |
+| GET | `/api/bookings/my` | Étudiant, Professeur, Personnel |
+| GET | `/api/bookings/history` | Étudiant, Professeur, Personnel |
+| GET | `/api/bookings/check-availability` | Étudiant, Professeur, Personnel |
+| PUT | `/api/bookings/{id}` | Auteur, demande en attente |
+| PATCH | `/api/bookings/{id}/cancel` | Auteur |
+| GET | `/api/bookings/pending` | Personnel |
+| PATCH | `/api/bookings/{id}/approve` | Personnel |
+| PATCH | `/api/bookings/{id}/reject` | Personnel, motif obligatoire |
+| POST | `/api/bookings/bulk-decision` | Personnel |
+| POST | `/api/bookings/waitlist` | Étudiant, Professeur, Personnel |
+| GET | `/api/bookings/waitlist/my` | Étudiant, Professeur, Personnel |
+| PATCH | `/api/bookings/waitlist/{id}/cancel` | Auteur |
 
-`TokenBlacklistService` délègue à un stockage choisi par `APP_TOKEN_BLACKLIST_STORE` :
+</details>
 
-- `memory` (par défaut, développement et tests) : en mémoire, perdu au redémarrage ;
-- `redis` (production et Docker Compose) : partagé entre instances et conservé au redémarrage. Seule l'empreinte SHA-256 du token est stockée, avec une durée de vie égale au temps restant avant son expiration.
+<details>
+<summary><strong>Signalements et notifications</strong></summary>
 
-### Attribution des rôles (SC-15 / RM-AUTH-01)
+| Méthode | Route | Accès |
+|---|---|---|
+| POST | `/api/reports` | Étudiant, Professeur |
+| GET | `/api/reports/my` | Étudiant, Professeur |
+| GET | `/api/reports` | Personnel |
+| GET | `/api/reports/{id}` | Auteur ou Personnel |
+| PATCH | `/api/reports/{id}/status` | Personnel |
+| POST | `/api/reports/{id}/maintenance` | Personnel |
+| POST | `/api/reports/{id}/equipment-out-of-order` | Personnel |
+| GET | `/api/notifications` | Connecté |
+| GET | `/api/notifications/unread-count` | Connecté |
+| PATCH | `/api/notifications/{id}/read` | Destinataire |
+| PATCH | `/api/notifications/read-all` | Connecté |
 
-Les rôles sont attribués automatiquement selon le domaine et le préfixe de l'email à l'inscription :
+</details>
 
-| Email | Rôle attribué |
-|---|---|
-| `xxx@etu.univ.fr` | ETUDIANT |
-| `prof.xxx@univ.fr` | PROFESSEUR |
-| `personnel.xxx@univ.fr` | PERSONNEL |
-| `xxx@admin.univ.fr` | ADMIN |
-| `admin@smartcampus.ma` | ADMIN (legacy) |
-| `personnel@smartcampus.ma` | PERSONNEL (legacy) |
-| `professeur@smartcampus.ma` | PROFESSEUR (legacy) |
-| `xxx@smartcampus.ma` | ETUDIANT (legacy) |
-| Tout autre domaine | 400 Bad Request |
+<details>
+<summary><strong>Tableaux de bord et administration</strong></summary>
 
-Depuis le Sprint 5, l'Admin peut changer la liste des domaines et le rôle de chacun dans **Paramètres**. Un compte Admin doit confirmer son adresse par email avant de se connecter.
+| Méthode | Route | Accès |
+|---|---|---|
+| GET | `/api/personnel/dashboard` | Personnel |
+| GET | `/api/admin/dashboard` | Administrateur |
+| GET | `/api/admin/stats` | Administrateur |
+| GET, PUT | `/api/admin/settings` | Administrateur |
+| GET, POST | `/api/admin/users` | Administrateur |
+| GET | `/api/admin/users/{id}` | Administrateur |
+| PATCH | `/api/admin/users/{id}/disable`, `/enable`, `/unlock`, `/role` | Administrateur |
+| POST | `/api/admin/users/{id}/reset-password-link` | Administrateur |
+| GET | `/api/admin/roles` | Administrateur |
+| GET | `/api/admin/audit-logs` | Administrateur |
+| GET | `/api/admin/audit-logs/event-types` | Administrateur |
+| GET | `/api/admin/audit-logs/export` | Administrateur |
 
----
-
-## Architecture backend
-
-```
-backend/src/main/java/com/smartcampus/smartcampus/
-├── config/
-│   ├── DataInitializer.java     ← Seed rôles, comptes test, bâtiments, salles
-│   └── OpenApiConfig.java       ← Swagger v2.0.0
-├── controller/
-│   ├── AuthController.java      ← /api/auth/*
-│   ├── UserController.java      ← /api/user/*
-│   ├── RoomController.java      ← /api/rooms/*
-│   ├── RoomCsvController.java   ← /api/rooms/export
-│   ├── BuildingController.java  ← /api/buildings/*
-│   ├── EquipmentController.java ← /api/rooms/{id}/equipments/*
-│   ├── AdminController.java
-│   ├── EtudiantController.java
-│   ├── PersonnelController.java
-│   └── ProfesseurController.java
-├── dto/                         ← Records Java (requêtes / réponses)
-├── entity/
-│   ├── User.java
-│   ├── Role.java
-│   ├── Room.java
-│   ├── Building.java
-│   ├── Equipment.java
-│   ├── RoomStatus.java          ← DISPONIBLE, OCCUPEE, EN_MAINTENANCE, DESACTIVEE
-│   ├── RoomType.java            ← AMPHITHEATRE, SALLE_TP, SALLE_COURS, ...
-│   ├── RoomStatusHistory.java
-│   ├── AuditLog.java
-│   └── PasswordResetToken.java
-├── exception/                   ← GlobalExceptionHandler + exceptions métier
-├── repository/                  ← Interfaces JPA
-├── security/
-│   ├── SecurityConfig.java
-│   └── JwtAuthenticationFilter.java
-└── service/
-    ├── AuthService.java
-    ├── UserService.java
-    ├── JwtService.java
-    ├── EmailService.java
-    ├── AuditService.java
-    ├── RoomService.java
-    ├── BuildingService.java
-    └── EquipmentService.java
-```
+</details>
 
 ---
 
-## Architecture frontend
-
-```
-frontend/src/
-├── components/
-│   └── Navbar.jsx               ← Navbar commune (liens actifs, rôle, déconnexion)
-├── pages/
-│   ├── Home.jsx                 ← Accueil public
-│   ├── Login.jsx                ← Connexion → redirection par rôle
-│   ├── Register.jsx             ← Inscription
-│   ├── ForgotPassword.jsx
-│   ├── ResetPassword.jsx
-│   ├── Profile.jsx              ← Profil + changement mot de passe
-│   ├── Dashboard.jsx            ← Dashboard générique (fallback)
-│   ├── DashboardAdmin.jsx       ← Espace ADMIN
-│   ├── DashboardPersonnel.jsx   ← Espace PERSONNEL + stats temps réel
-│   ├── DashboardProfesseur.jsx  ← Espace PROFESSEUR + salles disponibles
-│   ├── DashboardEtudiant.jsx    ← Espace ETUDIANT
-│   ├── Rooms.jsx                ← Catalogue + recherche + export
-│   ├── RoomDetail.jsx           ← Détail + équipements + statut + historique
-│   ├── RoomManage.jsx           ← Formulaire création / modification
-│   └── Buildings.jsx            ← Gestion des bâtiments
-└── services/
-    └── api.js                   ← authAPI, userAPI, roomAPI,
-                                    buildingAPI, equipmentAPI,
-                                    adminAPI, etudiantAPI,
-                                    personnelAPI, professeurAPI
-```
-
----
-
-## Sécurité
-
-- **JWT stateless** — signé HS256, durée réglée par `jwt.expiration` (24 h pour le moment), révoqué à la déconnexion (Redis en production)
-- **BCrypt** — hachage des mots de passe
-- **Verrouillage** — compte bloqué 15 minutes après 5 échecs de connexion consécutifs
-- **Reset token** — valable 30 minutes, usage unique
-- **Messages génériques** — les erreurs ne révèlent jamais si un e-mail existe
-- **Domaines institutionnels** — liste réglable par l'Admin
-- **Comptes Admin** — adresse confirmée par email (lien 24 h) ; compte Admin principal créé au démarrage
-- **HTTPS** — profil `prod` : port 8443, redirection HTTP → HTTPS, en-tête HSTS
-- **D10** — les salles `DESACTIVEE` sont invisibles pour les étudiants et professeurs ; `EN_MAINTENANCE` est visible mais non réservable
-
----
-
-## Lancer les tests
+## 12. Tests
 
 ```powershell
 cd backend
-.\mvnw test -Dspring.profiles.active=test
+.\mvnw test "-Dspring.profiles.active=test"
 ```
 
-Les tests utilisent H2 en mémoire — MySQL n'est pas requis.
+Le backend contient 265 méthodes de test réparties dans 28 classes :
 
-Quelques tests tournent aussi sur un vrai **MySQL 8.4** et un vrai **Redis 7.4** grâce à Testcontainers (`MySqlContainerTest`, `RedisTokenBlacklistTest`). Ils ont besoin de Docker (Docker Desktop sous Windows) ; sans Docker, ils sont ignorés et le reste passe.
+- **Tests unitaires** (JUnit et Mockito) : règles des services.
+- **Tests d'intégration** (MockMvc et H2) : routes, droits d'accès et codes de réponse.
+- **Tests sur de vrais services** (Testcontainers) : MySQL 8.4 et Redis 7.4. Ils demandent Docker et sont ignorés s'il n'est pas lancé.
+
+La base MySQL locale n'est pas nécessaire. Le frontend n'a pas de tests automatisés.
 
 ---
 
-## Variables d'environnement
+## 13. Déploiement et DevOps
 
-| Variable | Description |
+### Docker Compose
+
+Créer un fichier `.env` à la racine avec `DB_PASSWORD=...` et `JWT_SECRET=...`, puis :
+
+```powershell
+docker-compose up -d
+```
+
+| Service | Port |
 |---|---|
-| `DB_PASSWORD` | Mot de passe MySQL |
-| `JWT_SECRET` | Clé secrète JWT encodée en Base64 (min 32 chars) |
-| `APP_ADMIN_EMAIL` / `APP_ADMIN_PASSWORD` | Compte Admin principal créé au démarrage s'il n'existe pas (mot de passe fort exigé) |
-| `APP_ADMIN_FIRST_NAME` / `APP_ADMIN_LAST_NAME` | Nom du compte Admin principal (facultatif) |
-| `APP_DEMO_DATA` | `true` (défaut) crée les comptes et salles de test ; `false` en production |
-| `APP_TOKEN_BLACKLIST_STORE` | `memory` (défaut) ou `redis` |
-| `REDIS_HOST` / `REDIS_PORT` / `REDIS_PASSWORD` | Connexion Redis (défaut `localhost:6379`) |
-| `APP_REQUIRE_HTTPS` | `true` redirige HTTP vers HTTPS et ajoute HSTS (défaut `false`, `true` en `prod`) |
-| `SPRING_PROFILES_ACTIVE` | `prod` pour la mise en production |
-| `SSL_KEYSTORE_PATH` / `SSL_KEYSTORE_PASSWORD` / `SSL_KEY_ALIAS` / `SSL_ENABLED` | Certificat HTTPS (profil `prod`) |
-| `DB_URL` / `DB_USERNAME` | Base MySQL (profil `prod`) |
-| `MAIL_HOST` / `MAIL_PORT` / `MAIL_USERNAME` / `MAIL_PASSWORD` | Serveur d'emails réel (profil `prod`) |
-| `SWAGGER_ENABLED` | `true` pour garder Swagger en production (désactivé par défaut) |
+| Backend | 8083 |
+| MySQL | 3307 sur la machine, 3306 dans le conteneur |
+| Redis | 6379 |
+| MailHog | 1025 (SMTP) et 8025 (interface web) |
 
-Ces variables peuvent aussi être mises dans un fichier `.env` au format `CLE=valeur`, placé dans le dossier d'où l'application est lancée (`backend/`) : il est lu au démarrage. Ne jamais le committer.
+Le frontend n'est pas inclus : le lancer avec `npm run dev`.
+
+### Jenkins
+
+Le `Jenkinsfile` enchaîne : récupération du code, compilation, vérification de Docker, tests, build du frontend et création du fichier JAR. L'image Docker est construite sur les branches `main` et `develop`, et le déploiement avec Docker Compose se fait seulement sur `main`.
+
+### Kubernetes
+
+Le dossier `k8s/` déploie l'application sur Minikube : 3 pods pour le backend, 2 pour le frontend, 1 pour MySQL avec un stockage persistant et 1 pour MailHog. Les étapes sont dans [k8s/README.md](k8s/README.md) et [docs/TP5-Kubernetes.md](docs/TP5-Kubernetes.md).
+
+L'image du frontend se construit à part, car elle n'est pas dans Docker Compose :
+
+```powershell
+docker build -t smartcampus_project-frontend:latest ./frontend
+```
+
+### Terraform
+
+Le dossier `infra/terraform/` est un exercice d'infrastructure : il crée deux conteneurs Nginx de démonstration sur les ports 8081 et 8083. Il ne déploie pas SmartCampus, et son port 8083 est aussi celui du backend : ne pas lancer les deux en même temps.
+
+### Production
+
+Le profil `SPRING_PROFILES_ACTIVE=prod` active HTTPS, Redis et l'envoi réel des e-mails. Il désactive Swagger et les données de test. Il faut fournir :
+
+- la base : `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` ;
+- la clé des jetons : `JWT_SECRET` ;
+- le certificat PKCS12 : `SSL_KEYSTORE_PATH`, `SSL_KEYSTORE_PASSWORD`, `SSL_KEY_ALIAS` ;
+- Redis : `REDIS_HOST` ;
+- le serveur d'e-mails : `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD` ;
+- l'adresse du frontend : `APP_FRONTEND_URL` ;
+- le premier administrateur : `APP_ADMIN_EMAIL`, `APP_ADMIN_PASSWORD`.
 
 ---
 
-## Mise en production (Sprint 5)
+## 14. Limites connues
 
-1. **Certificat HTTPS.** Pour un essai, créer un certificat auto-signé :
-
-   ```powershell
-   keytool -genkeypair -alias smartcampus -keyalg RSA -keysize 2048 -validity 365 `
-     -storetype PKCS12 -keystore smartcampus.p12 -dname "CN=smartcampus.local"
-   ```
-
-   En vrai déploiement, utiliser un certificat d'une autorité (Let's Encrypt par exemple), ou terminer le TLS sur un proxy (Nginx, Traefik) et lancer l'application avec `SSL_ENABLED=false` : l'en-tête `X-Forwarded-Proto` est pris en compte.
-
-2. **Variables.** `SPRING_PROFILES_ACTIVE=prod`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET`, `SSL_KEYSTORE_PATH=file:/chemin/smartcampus.p12`, `SSL_KEYSTORE_PASSWORD`, `REDIS_HOST`, `APP_ADMIN_EMAIL`, `APP_ADMIN_PASSWORD`, et les variables `MAIL_*`.
-
-3. **Lancer.** L'application écoute en HTTPS sur le port 8443. Aucune donnée de démonstration n'est créée ; le compte Admin principal l'est au premier démarrage. Se connecter avec ce compte, puis régler les délais, quotas et domaines dans **Paramètres**.
+- Le jeton JWT dure 24 heures, alors que le cahier des charges prévoit 30 minutes (`jwt.expiration` dans `application.properties`).
+- Les notifications sont actualisées toutes les 30 secondes, et non en temps réel.
+- Le bouton de suppression du catalogue ne permet pas de confirmer l'annulation des réservations futures. Dans ce cas, il faut désactiver la salle depuis sa fiche, avec « Changer le statut ».
+- Dans Kubernetes, Redis n'est pas déployé : un jeton révoqué par un pod n'est pas connu des autres pods.
 
 ---
 
-## Documentation complémentaire
+## 15. Autres documents
 
-| Fichier | Contenu |
+| Document | Contenu |
 |---|---|
-| `README_AICHA.md` | Détail complet du Sprint 2 backend (Membre 1) |
-| `frontend/README.md` | Documentation complète du frontend |
-| `http://localhost:8083/swagger-ui.html` | Documentation interactive de l'API |
+| [docs/CDC.md](docs/CDC.md) | Cahier des charges et règles numérotées |
+| [docs/diagramme-classes/](docs/diagramme-classes/) | Diagramme de classes (PNG, SVG, PlantUML) |
+| [docs/TP5-Kubernetes.md](docs/TP5-Kubernetes.md) | Déploiement Kubernetes |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Conventions Git |
+| [frontend/README.md](frontend/README.md), [README_AICHA.md](README_AICHA.md), [ETAT_ACTUEL.md](ETAT_ACTUEL.md) | Documents des premiers sprints, conservés pour l'historique. Ils ne décrivent plus la version actuelle |

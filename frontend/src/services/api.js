@@ -131,6 +131,12 @@ export const bookingAPI = {
   create: (data) => api.post('/bookings', data),
 
   /**
+   * SC-125 — Modifier une demande EN_ATTENTE (créneau et motif, même salle).
+   * @param {Object} data - { roomId, startTime, endTime, reason? }
+   */
+  update: (id, data) => api.put(`/bookings/${id}`, data),
+
+  /**
    * SC-126 — Annuler une réservation future.
    * @param {number} id - identifiant de la réservation
    */
@@ -147,7 +153,7 @@ export const bookingAPI = {
   getPending: (params) => api.get('/bookings/pending', { params }),
   approve:    (id)     => api.patch(`/bookings/${id}/approve`),
   reject:     (id, reason) => api.patch(`/bookings/${id}/reject`, { reason }),
-  /** Sprint 5 — RM-PERS-02 : action = 'APPROVE' | 'REJECT', motif commun facultatif */
+  /** Sprint 5 — RM-PERS-02 : action = 'APPROVE' | 'REJECT', motif commun obligatoire pour un refus */
   bulkDecision: (ids, action, reason) => api.post('/bookings/bulk-decision', { ids, action, reason }),
 
   // ── D2 — Liste d'attente ──────────────────────────────────
