@@ -1,16 +1,13 @@
 package com.smartcampus.smartcampus.service;
 
+import com.smartcampus.smartcampus.config.ClientIpContext;
 import com.smartcampus.smartcampus.entity.AuditLog;
 import com.smartcampus.smartcampus.repository.AuditLogRepository;
-
-import jakarta.servlet.http.HttpServletRequest;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
-import org.springframework.web.context.request.RequestContextHolder;
-import org.springframework.web.context.request.ServletRequestAttributes;
 
 /**
  * SC-94 / RM-SEC-04 / RM-SEC-05 / RM-SEC-06 — Service d'enregistrement des événements d'audit.
@@ -64,7 +61,7 @@ public class AuditService {
             entry.setOutcome(outcome);
             entry.setBeforeState(beforeState);
             entry.setAfterState(afterState);
-            entry.setIpAddress(resolveClientIp());
+            entry.setIpAddress(ClientIpContext.current());
 
             auditLogRepository.save(entry);
 
@@ -78,29 +75,6 @@ public class AuditService {
     }
 
     // ── Helpers ──────────────────────────────────────────────────────────────
-
-    /**
-     * Récupère l'IP réelle du client en tenant compte des proxies
-     * (en-tête X-Forwarded-For).
-     */
-    private String resolveClientIp() {
-        try {
-            ServletRequestAttributes attrs =
-                    (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
-            if (attrs == null) return "unknown";
-
-            HttpServletRequest request = attrs.getRequest();
-            String xForwardedFor = request.getHeader("X-Forwarded-For");
-
-            if (xForwardedFor != null && !xForwardedFor.isBlank()) {
-                return xForwardedFor.split(",")[0].trim();
-            }
-            return request.getRemoteAddr();
-
-        } catch (Exception e) {
-            return "unknown";
-        }
-    }
 
     /**
      * RM-SEC-06 — Masque un email pour les logs console.
