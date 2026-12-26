@@ -1,0 +1,16 @@
+---
+backend_jar: "{{ playbook_dir }}/../../backend/target/smartcampus-0.0.1-SNAPSHOT.jar"
+backend_port: 8083
+backend_java_opts: -Xmx512m
+
+# Noms d'hôte : alias du réseau Docker créé par Terraform
+backend_db_host: db
+backend_db_name: smartcampus_db
+backend_db_user: smartcampus
+backend_redis_host: redis
+backend_mail_host: mailhog
+
+# Adresse du site, utilisée dans les liens des e-mails
+backend_frontend_url: http://localhost:8081
+# Comptes de test et données de démonstration, comme dans docker-compose.yml
+backend_demo_data: true

@@ -1,0 +1,5 @@
+---
+frontend_dist: "{{ playbook_dir }}/../../frontend/dist"
+frontend_racine: /var/www/smartcampus
+# Alias du réseau Docker créé par Terraform
+frontend_api_url: http://app:8083

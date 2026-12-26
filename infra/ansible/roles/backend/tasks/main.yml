@@ -1,0 +1,67 @@
+---
+- name: Installer Java 21
+  ansible.builtin.apt:
+    name: openjdk-21-jre-headless
+    state: present
+    update_cache: true
+
+- name: Créer le compte système de l'application
+  ansible.builtin.user:
+    name: smartcampus
+    system: true
+    create_home: false
+    shell: /usr/sbin/nologin
+
+- name: Créer les dossiers de l'application
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner }}"
+    group: "{{ item.owner }}"
+    mode: "0750"
+  loop:
+    - { path: /opt/smartcampus, owner: smartcampus }
+    - { path: /var/log/smartcampus, owner: smartcampus }
+    - { path: /etc/smartcampus, owner: root }
+
+- name: Copier le JAR construit par Maven
+  ansible.builtin.copy:
+    src: "{{ backend_jar }}"
+    dest: /opt/smartcampus/app.jar
+    owner: smartcampus
+    group: smartcampus
+    mode: "0640"
+  notify: Redémarrer le backend
+
+- name: Déployer la configuration et les secrets
+  ansible.builtin.template:
+    src: app.env.j2
+    dest: /etc/smartcampus/app.env
+    mode: "0600"
+  no_log: true
+  notify: Redémarrer le backend
+
+- name: Déployer le script de service
+  ansible.builtin.template:
+    src: smartcampus.init.j2
+    dest: /etc/init.d/smartcampus
+    mode: "0755"
+  notify: Redémarrer le backend
+
+- name: Démarrer le backend
+  ansible.builtin.service:
+    name: smartcampus
+    state: started
+
+- name: Appliquer tout de suite un redémarrage éventuel
+  ansible.builtin.meta: flush_handlers
+
+- name: Attendre que l'API réponde
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ backend_port }}/api-docs"
+  register: backend_api
+  until: backend_api.status == 200
+  retries: 40
+  delay: 3
+  # En simulation (--check), aucune requête n'est envoyée
+  when: not ansible_check_mode

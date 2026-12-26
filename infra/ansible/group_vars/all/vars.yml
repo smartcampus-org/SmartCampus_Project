@@ -1,0 +1,4 @@
+---
+# Le préfixe vault_ indique une valeur chiffrée dans vault.yml
+backend_db_password: "{{ vault_db_password }}"
+backend_jwt_secret: "{{ vault_jwt_secret }}"

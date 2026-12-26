@@ -55,3 +55,7 @@ tfplan*
 *.tfvars
 *.tfvars.json
 crash.log
+
+# Ansible : mot de passe Vault et inventaire généré par Terraform
+infra/ansible/.vault_pass
+infra/ansible/inventaire/

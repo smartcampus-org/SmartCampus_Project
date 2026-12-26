@@ -1,0 +1,12 @@
+---
+galaxy_info:
+  author: Équipe SmartCampus
+  description: Installe Nginx et déploie le frontend SmartCampus
+  license: MIT
+  min_ansible_version: "2.14"
+  platforms:
+    - name: Ubuntu
+      versions:
+        - noble
+  galaxy_tags: []
+dependencies: []

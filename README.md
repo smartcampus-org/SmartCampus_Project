@@ -1,4 +1,4 @@
-# SmartCampus
+﻿# SmartCampus
 
 SmartCampus est une application web de gestion des salles d'un campus universitaire. Elle permet de consulter les salles, de les réserver, de signaler un problème et d'administrer les comptes. Chaque utilisateur a un rôle (Étudiant, Professeur, Personnel ou Administrateur) et ne voit que les écrans de ce rôle.
 
@@ -219,7 +219,7 @@ Une demande expire à la première des deux échéances (24 h après sa créatio
 | E-mails | Spring Mail, MailHog pour les essais |
 | Documentation de l'API | OpenAPI / Swagger (springdoc 3.1.1) |
 | Tests | JUnit 5, Mockito, MockMvc, H2, Testcontainers |
-| DevOps | Docker, Docker Compose, Jenkins, Kubernetes (Minikube), Terraform |
+| DevOps | Docker, Docker Compose, Jenkins, Kubernetes (Minikube), Terraform, Ansible |
 
 ---
 
@@ -255,7 +255,7 @@ SmartCampus_Project/
 │       ├── services/api.js     Appels à l'API
 │       └── utils/              Libellés
 ├── docs/                       Cahier des charges, diagramme de classes, TP Kubernetes
-├── infra/terraform/            Exercice Terraform
+├── infra/                      Déploiement avec Terraform et Ansible
 ├── k8s/                        Manifestes Kubernetes
 ├── docker-compose.yml
 └── Jenkinsfile
@@ -519,7 +519,7 @@ La liste complète, avec les paramètres et les réponses, est dans Swagger une 
 
 ```powershell
 cd backend
-.\mvnw test "-Dspring.profiles.active=test"
+.\mvnw test
 ```
 
 Le backend contient 265 méthodes de test réparties dans 28 classes :
@@ -553,7 +553,7 @@ Le frontend n'est pas inclus : le lancer avec `npm run dev`.
 
 ### Jenkins
 
-Le `Jenkinsfile` enchaîne : récupération du code, compilation, vérification de Docker, tests, build du frontend et création du fichier JAR. L'image Docker est construite sur les branches `main` et `develop`, et le déploiement avec Docker Compose se fait seulement sur `main`.
+Le `Jenkinsfile` enchaîne : récupération du code, compilation, vérification de Docker, tests, build du frontend et création du fichier JAR. L'image Docker est construite sur les branches `main` et `develop`, et le déploiement avec Terraform puis Ansible est automatique sur `main`. Sur une autre branche, il faut cocher `DEPLOYER` au lancement. La case `DEPLOYER_K8S` déploie aussi `k8s/` sur Minikube. Les outils et identifiants à prévoir sont dans [infra/README.md](infra/README.md).
 
 ### Kubernetes
 
@@ -565,9 +565,17 @@ L'image du frontend se construit à part, car elle n'est pas dans Docker Compose
 docker build -t smartcampus_project-frontend:latest ./frontend
 ```
 
-### Terraform
+### Terraform et Ansible
 
-Le dossier `infra/terraform/` est un exercice d'infrastructure : il crée deux conteneurs Nginx de démonstration sur les ports 8081 et 8083. Il ne déploie pas SmartCampus, et son port 8083 est aussi celui du backend : ne pas lancer les deux en même temps.
+Le dossier `infra/` déploie toute l'application, frontend compris. Terraform crée les conteneurs MySQL, Redis et MailHog, plus deux serveurs Ubuntu vierges. Ansible y installe ensuite le backend et le frontend, avec les secrets chiffrés par Ansible Vault.
+
+| Service | Adresse |
+|---|---|
+| Frontend | http://localhost:8081 |
+| Backend | http://localhost:8083 |
+| MailHog | http://localhost:8025 |
+
+Les ports 8083 et 8025 sont aussi ceux de Docker Compose : ne pas lancer les deux en même temps. Les étapes sont dans [infra/README.md](infra/README.md).
 
 ### Production
 

@@ -1,0 +1,31 @@
+---
+- name: Installer Nginx
+  ansible.builtin.apt:
+    name: nginx
+    state: present
+    update_cache: true
+
+- name: Copier le site construit par Vite
+  ansible.builtin.copy:
+    src: "{{ frontend_dist }}/"
+    dest: "{{ frontend_racine }}/"
+    mode: "0644"
+    directory_mode: "0755"
+
+- name: Désactiver le site par défaut
+  ansible.builtin.file:
+    path: /etc/nginx/sites-enabled/default
+    state: absent
+  notify: Recharger Nginx
+
+- name: Déployer la configuration du site
+  ansible.builtin.template:
+    src: smartcampus.conf.j2
+    dest: /etc/nginx/sites-enabled/smartcampus.conf
+    mode: "0644"
+  notify: Recharger Nginx
+
+- name: Démarrer Nginx
+  ansible.builtin.service:
+    name: nginx
+    state: started

@@ -1,0 +1,5 @@
+---
+- name: Redémarrer le backend
+  ansible.builtin.service:
+    name: smartcampus
+    state: restarted

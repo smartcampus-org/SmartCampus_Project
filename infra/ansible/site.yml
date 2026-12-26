@@ -1,0 +1,12 @@
+---
+- name: Déployer le backend SmartCampus
+  hosts: app
+  become: true
+  roles:
+    - backend
+
+- name: Déployer le frontend SmartCampus
+  hosts: web
+  become: true
+  roles:
+    - frontend

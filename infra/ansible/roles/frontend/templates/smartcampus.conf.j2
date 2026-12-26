@@ -1,0 +1,17 @@
+server {
+    listen 80 default_server;
+    server_name {{ inventory_hostname }};
+    root {{ frontend_racine }};
+    index index.html;
+
+    # React Router : toute route inconnue renvoie index.html
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+
+    location /api/ {
+        proxy_pass {{ frontend_api_url }};
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+}
